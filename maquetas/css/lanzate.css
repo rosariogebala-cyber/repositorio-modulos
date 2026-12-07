@@ -5133,3 +5133,29 @@ select.lb-input { appearance: none; padding-right: 38px; background: #fff url("d
 .lb-section-ai-row small { display: block; color: #5b5f73; font-size: .75rem; margin-bottom: 4px; }
 .lb-section-ai-row del { display: block; color: #8a3b36; background: #fdf0ef; text-decoration: line-through; padding: 2px 6px; border-radius: 6px; }
 .lb-section-ai-row ins { display: block; margin-top: 4px; color: #1d5e3a; background: #eef8f1; text-decoration: none; padding: 2px 6px; border-radius: 6px; }
+
+/* Botonera del constructor: fila 1 = estado + revisar + guardar/publicar; fila 2 = editar + dispositivo */
+.lb-actionbar { margin-bottom: 10px; border: 1px solid #f0ede5; border-radius: 14px; background: #fff; }
+.lb-actionbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 12px 10px 16px; }
+.lb-actionbar-sub { border-top: 1px solid #f0ede5; background: #fcfbf8; border-radius: 0 0 14px 14px; }
+.lb-actionbar-state { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-right: auto; }
+.lb-actionbar-state .lb-workflow-state { margin: 0; font-size: 12px; font-weight: 600; color: #6b6f86; }
+.lb-actionbar-state .lb-workflow-state[hidden] { display: none; }
+.lb-actionbar .lb-workflow { width: auto; padding: 0; gap: 6px; flex-wrap: wrap; }
+.lb-actionbar .lb-workflow[hidden] { display: none; }
+.lb-ghost { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: 13px; font-weight: 600; color: #3b3f8f; white-space: nowrap; cursor: pointer; }
+.lb-ghost:hover:not(:disabled) { background: #f1effb; }
+.lb-ghost:disabled { opacity: .4; cursor: not-allowed; }
+.lb-ghost[hidden] { display: none; }
+.lb-discard { color: #8a3b36; }
+.lb-discard:hover:not(:disabled) { background: #fbeeed; }
+.lb-primary { display: flex; flex-wrap: wrap; gap: 6px; }
+.lb-primary > [hidden] { display: none !important; }
+.lb-edit-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-right: auto; }
+.lb-edit-tools .lb-edit-hint { margin: 0; }
+.lb-actionbar .lb-preview-tools { margin-left: 0; }
+@media (max-width: 760px) {
+  .lb-primary { width: 100%; }
+  .lb-primary .btn-nx, .lb-primary .btn-nx-outline { flex: 1 1 auto; justify-content: center; }
+  .lb-actionbar-state { width: 100%; }
+}
