@@ -39,6 +39,9 @@ try:
     # rather than relying on engine-specific HTTP loopback exceptions.
     upstream = urlsplit(fixture.base)
     class Proxy(BaseHTTPRequestHandler):
+        # A connection that never finishes the TLS handshake (e.g. a browser
+        # preconnect) must only tie up its own thread, not the whole proxy.
+        timeout = 30
         def forward(self):
             conn = http.client.HTTPConnection(upstream.hostname, upstream.port, timeout=30)
             try:
@@ -71,7 +74,9 @@ try:
     proxy = ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, key)
-    proxy.socket = tls.wrap_socket(proxy.socket, server_side=True)
+    # Handshake lazily in each request thread; doing it in accept() let one
+    # stalled client block every later request (WebKit timed out on the first API call).
+    proxy.socket = tls.wrap_socket(proxy.socket, server_side=True, do_handshake_on_connect=False)
     threading.Thread(target=proxy.serve_forever, daemon=True).start()
     source = Path(fixture.tmp, "browser-draft-source.json")
     source.write_text(json.dumps({"html": original["html"], "items": original["items"], "estilo": original.get("estilo") or ""}), encoding="utf-8")
