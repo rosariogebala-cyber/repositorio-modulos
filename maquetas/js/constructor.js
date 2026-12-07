@@ -4851,6 +4851,24 @@
     update();
   }
 
+  /* Demo desde una URL (demo-url.js): aplica la plantilla ya completada con los datos del comercio al cliente demo recién creado. */
+  function applyDemo(choice, clienteId) {
+    return loadClients().then(function () {
+      var client = clients.find(function (c) { return c.id === clienteId; });
+      var items = client && categoryTemplateItems(choice, client);
+      if (!items) throw new Error("No se pudo armar la plantilla. Volvé a cargar la página y probá de nuevo.");
+      startNew(clienteId);
+      state.name = "Demo " + client.nombre;
+      nameInput.value = state.name;
+      state.items = items;
+      state.ignorados = [];
+      state.colores = inheritClientBrand(currentClient(), suggestedStyleColors(templateStyle(choice), choice.font));
+      update();
+      showTab("order");
+      if (landingEditor.hidden) showLandingEditor(true);
+    });
+  }
+
   function newLanding() {
     if (!confirmDiscard()) return;
     startNew(state.clienteId);
@@ -5422,6 +5440,9 @@
     setupReferenceWizard();
     renderSaved();
     loadAi();
+    document.dispatchEvent(new CustomEvent("lanzate:constructor-ready", { detail: {
+      categories: LANDING_CATEGORIES, api: api, say: say, applyDemo: applyDemo
+    } }));
   }).catch(function () {
     templateStart.querySelector("[data-template-status]").textContent = "No se pudieron cargar las plantillas. Volvé a cargar la página para reintentar.";
     picker.innerHTML = '<p class="lb-empty">No se pudieron cargar los módulos. Abrí esta página desde el servidor local (http://), no como archivo.</p>';

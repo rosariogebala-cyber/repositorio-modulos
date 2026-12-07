@@ -1309,7 +1309,7 @@
 
     if (demoMode) {
       var dialog = document.createElement("dialog");
-      dialog.innerHTML = '<form class="pf-form"><h2>Nueva demo comercial</h2><label class="pf-field">Nombre del proyecto<input class="lb-input" name="nombre" required maxlength="100"></label><label class="pf-field">Rubro<input class="lb-input" name="rubro" required maxlength="100"></label><p role="status" data-demo-msg></p><button type="submit" class="btn-nx">Crear y diseñar</button> <button type="button" data-demo-close>Cancelar</button></form>';
+      dialog.innerHTML = '<form class="pf-form"><h2>Nueva demo comercial</h2><label class="pf-field">Nombre del proyecto<input class="lb-input" name="nombre" required maxlength="100"></label><label class="pf-field">Rubro<input class="lb-input" name="rubro" required maxlength="100"></label><p role="status" data-demo-msg></p><button type="submit" class="btn-nx">Crear y diseñar</button> <button type="button" data-demo-close>Cancelar</button><p class="pf-demo-url">¿El comercio tiene web o Instagram? <a href="constructor.html?demo-url=1">Armá la demo desde ahí</a>, con sus datos reales.</p></form>';
       dialog.setAttribute("aria-label", "Nueva demo comercial");
       document.body.appendChild(dialog);
       var form = dialog.querySelector("form");

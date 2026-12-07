@@ -117,6 +117,8 @@
           ((p.acciones || []).length ? '<span class="gc-muted">' + p.acciones.length + " acci" + (p.acciones.length === 1 ? "ón" : "ones") + "</span>" : "") + "</td>" +
         "<td>" + contactLinks(p) + "</td>" +
         '<td><div class="pr-row-actions"><button class="btn-nx btn-sm" type="button" data-pr-hist><i class="bi bi-plus-lg" aria-hidden="true"></i> Acción</button>' +
+          (p.linea === "negocios" && !p.cliente_id ? '<a class="lb-icon-btn" href="constructor.html?' + esc(new URLSearchParams({ "demo-url": "1", url: p.sitio || p.instagram || "", nombre: p.nombre, prospecto: String(p.id) }).toString()) +
+            '" title="Armar demo desde su web" aria-label="Armar demo de ' + esc(p.nombre) + '"><i class="bi bi-magic" aria-hidden="true"></i></a>' : "") +
           '<button class="lb-icon-btn" type="button" data-pr-edit aria-label="Editar ' + esc(p.nombre) + '"><i class="bi bi-pencil" aria-hidden="true"></i></button></div></td>' +
         "</tr>";
     }).join("");

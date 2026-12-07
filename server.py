@@ -21,6 +21,7 @@ import draft_workflow
 import brand_manual
 import client_management
 import prospects
+import demo_url
 import secrets
 import hashlib
 import hmac
@@ -85,6 +86,8 @@ ROUTES = [
     (re.compile(r"^/api/prospectos/(\d+)$"), "prospecto"),
     (re.compile(r"^/api/prospectos/(\d+)/acciones$"), "prospecto-accion"),
     (re.compile(r"^/api/prospectos/(\d+)/convertir$"), "prospecto-convertir"),
+    (re.compile(r"^/api/demo/leer$"), "demo-leer"),
+    (re.compile(r"^/api/demo/armar$"), "demo-armar"),
     (re.compile(r"^/api/clientes$"), "clientes"),
     (re.compile(r"^/api/clientes/(\d+)/plan$"), "plan"),
     (re.compile(r"^/api/clientes/(\d+)/pedidos$"), "pedidos"),
@@ -3879,7 +3882,7 @@ ACTION_NAMES = {"clientes": "Alta de cliente", "cliente": "Actualiza cliente", "
                 "portal-pedidos": "Cliente envía pedido de cambios", "pedido": "Responde pedido de cambios",
                 "portal-clave": "Cliente cambia su contraseña", "prospectos": "Suma posible cliente",
                 "prospecto": "Actualiza posible cliente", "prospecto-accion": "Registra acción con posible cliente",
-                "prospecto-convertir": "Pasa posible cliente a Clientes"}
+                "prospecto-convertir": "Pasa posible cliente a Clientes", "demo-armar": "Crea demo desde una web"}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -4146,7 +4149,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_body(200, preview_html(page), "text/html; charset=utf-8")
             return None
         result = self.dispatch(method, name, ident, query)
-        if method != "GET" and name not in ("publicar", "portal-login", "portal-logout"):
+        if method != "GET" and name not in ("publicar", "portal-login", "portal-logout", "demo-leer"):
             action = ("Borra " + {"cliente": "cliente", "prospecto": "posible cliente"}.get(name, "landing")
                       if method == "DELETE" else ACTION_NAMES.get(name, "Actualiza datos"))
             FILES.commit(action + " desde el panel")
@@ -4277,6 +4280,10 @@ class Handler(SimpleHTTPRequestHandler):
             return prospects.add_action(sys.modules[__name__], ident, self.read_json())
         if name == "prospecto-convertir" and method == "POST":
             return prospects.convert(sys.modules[__name__], ident)
+        if name == "demo-leer" and method == "POST":
+            return demo_url.read(sys.modules[__name__], self.read_json())
+        if name == "demo-armar" and method == "POST":
+            return demo_url.create_client(sys.modules[__name__], self.read_json())
         if name == "clientes":
             if method == "GET":
                 return list_clients()
