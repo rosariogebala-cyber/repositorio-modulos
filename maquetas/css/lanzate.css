@@ -2374,7 +2374,18 @@ html:has(> .landing-page) { scroll-behavior: smooth; }
   }
 }
 
-.landing-page.has-tools { padding-bottom: 48px; }
+.landing-page.has-tools { padding-bottom: 0; }
+/* Floating WhatsApp is an overlay, not a section of page content. */
+.landing-page section[data-module^="whatsapp-"],
+.landing-page section[data-module^="whatsapp-"] > .mq-frame,
+.landing-page section[data-module^="whatsapp-"] .nx-wa-wrap {
+  height: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  box-shadow: none;
+}
 .has-tools > .mq-block { position: relative; }
 .has-tools > .mq-block::after {
   content: "";
@@ -3371,7 +3382,7 @@ select.lb-input { appearance: none; padding-right: 38px; background: #fff url("d
 .lb-qa-col { min-width: 0; }
 .lb-qa-col:has(.lb-qa[hidden]) { display: none; }
 @media (min-width: 1200px) {
-  .lb-work:has(.lb-qa:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 14px; align-items: start; }
+  .lb-work:has(.lb-qa:not([hidden])) { display: block; }
   html.is-client .lb-work { display: grid !important; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr) !important; gap: 0; align-items: stretch; height: calc(100vh - 150px); }
   .lb-qa-col { position: sticky; top: calc(var(--lib-header, 65px) + 16px); }
   .lb-qa-col .lb-qa { display: flex; flex-direction: column; margin: 0; max-height: calc(100vh - var(--lib-header, 65px) - 32px); border-radius: 12px; }
@@ -4961,5 +4972,55 @@ select.lb-input { appearance: none; padding-right: 38px; background: #fff url("d
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+/* Acciones de calidad del borrador */
+.lb-workflow-report { overflow-wrap: anywhere; }
+.lb-workflow-report[hidden] { display: none; }
+.lb-workflow-report h2 { font-size: 1.15rem; margin: 0 0 .65rem; }
+.lb-workflow-report h3 { font-size: .95rem; margin: 1rem 0 .5rem; }
+.lb-workflow-report p { margin: .35rem 0 .6rem; line-height: 1.5; }
+.lb-workflow-report .lz-quality-item { padding: .85rem; margin: .6rem 0; border: 1px solid #c9c6d4; border-radius: .65rem; background: #fff; color: #29243c; }
+.lb-workflow-report .lz-quality-required { border-inline-start: 4px solid #a52b38; }
+.lb-workflow-report .lz-quality-block { color: #922735; font-weight: 600; }
+.lb-workflow-report .lz-quality-ok { color: #14633e; font-weight: 600; }
+.lb-workflow-report button { margin: .25rem .35rem .25rem 0; white-space: normal; text-align: start; }
+.lb-workflow-report button:focus-visible { outline: 3px solid #4f35bc; outline-offset: 3px; }
+
+/* Client brand manual */
+.pf-brand-manual { min-width:0; border:1px solid #c9c6d4; border-radius:12px; padding:16px; display:grid; gap:12px; }
+.pf-brand-manual legend { float:none; width:auto; font-size:1rem; font-weight:650; padding:0 6px; margin:0; }
+.pf-brand-manual input[type=file] { width:100%; min-width:0; }
+.pf-brand-manual [data-pf-brand-results] { display:grid; gap:10px; min-width:0; }
+.pf-brand-manual h3 { font-size:.95rem; margin:8px 0 0; }
+.pf-brand-choice { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; overflow-wrap:anywhere; }
+.pf-brand-choice button { white-space:normal; max-width:100%; }
+.pf-brand-swatch { width:32px; height:32px; border:1px solid #777; border-radius:5px; flex:none; }
+.pf-brand-candidate { width:100px; max-height:80px; object-fit:contain; background:#eee; border:1px solid #999; }
+
+/* Quality results no longer reserve a right column. */
+.lb-qa-below { min-width:0; margin-top:16px; }
+.lb-qa-below:has(.lb-qa[hidden]) { display:none; }
+
+
+/* Editor only: elevate the entire active section above adjacent stacking
+   contexts (including decorative section dividers and sticky navigation).
+   A high z-index on the toolbar alone cannot escape its parent's context. */
+.landing-page.has-tools > .mq-block:is(:hover, :focus-within, .lp-flash):has(> .lp-tools) {
+  z-index: 1050;
+  overflow: visible;
+}
+.landing-page.has-tools > .mq-block:has(> .lp-tools:focus-within) {
+  z-index: 1051;
+}
+.landing-page.has-tools > .mq-block > .lp-tools {
+  z-index: 1070;
+}
+/* Touch users have no persistent hover: keep each control inside its section. */
+@media (hover: none) {
+  .landing-page.has-tools > .mq-block > .lp-tools {
+    bottom: 8px;
+    transform: translateX(-50%);
   }
 }

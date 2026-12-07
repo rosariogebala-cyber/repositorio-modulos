@@ -200,6 +200,29 @@ class ApiTest(unittest.TestCase):
             self.assertIsNone(sim.repo_file("repositorio-modulos", path))
             self.assertIsNotNone(sim.repo_file("lanzate-datos", path))
 
+    def test_basic_modules_do_not_consume_plan_quota(self):
+        # Load server functions without starting HTTP listener.
+        import sys
+        sys.path.insert(0, str(ROOT))
+        import server
+        items = [{"id": name + "-1"} for name in (
+            "navegacion", "whatsapp", "donde-nos-encontramos", "footer",
+            "hero-full-imagen", "servicios", "productos", "beneficios")]
+        self.assertEqual(len(server.content_sections(items)), 4)
+
+    def test_advanced_tracking_requires_pro(self):
+        import sys
+        sys.path.insert(0, str(ROOT))
+        import server
+        codes = {"ga4": "G-AB12CD34EF", "gtm": "", "meta_pixel": ""}
+        row = {"plan_id": "express", "plan_condiciones": {"id": "express"}, "medicion": codes}
+        self.assertFalse(server.advanced_tracking(row, {})["incluida"])
+        self.assertEqual(server.advanced_tracking(row, {})["ga4"], "")
+        row.update(plan_id="pro", plan_condiciones={"id": "pro"})
+        self.assertTrue(server.advanced_tracking(row, {})["incluida"])
+        self.assertEqual(server.advanced_tracking(row, {})["ga4"], codes["ga4"])
+        self.assertEqual(server.advanced_tracking({"plan_id": "pro", "plan_condiciones": {"id": "pro"}}, codes)["ga4"], "")
+
     # --- Portal ---------------------------------------------------------------------------
     def portal_access(self, usuario="prueba-portal"):
         status, out = self.team.call("POST", "/api/clientes/%d/acceso" % self.client_id, {"usuario": usuario, "clave": ""})
@@ -573,6 +596,19 @@ class ApiTest(unittest.TestCase):
         self.assertIsNone(sim.repo_file("repositorio-modulos", "l/%s/%s/index.html" % (self.slug, old_slug)))
         self.assertIsNone(sim.repo_file("lanzate-datos", "versiones/%d.json" % lid))
 
+    def test_publication_rejects_invalid_structure_without_changing_saved_landing(self):
+        row = next(l for l in read_js("lanzate-datos", "data/landings.js") if l["id"] == self.landing["id"])
+        before = sim.repo_file("lanzate-datos", "data/landings.js")
+        for markup in ("<html><body><p>Sin contenido principal</p></body></html>",
+                       "<html><body><main><p>Sin encabezado</p></main></body></html>",
+                       "<html><body><main><h1>Uno</h1><h1>Dos</h1></main></body></html>"):
+            with self.subTest(markup=markup):
+                body = {"cliente_id": row["cliente_id"], "nombre": row["nombre"],
+                        "html": markup, "items": row["items"]}
+                status, out = self.team.call("PUT", "/api/landings/%d" % row["id"], body)
+                self.assertEqual(status, 400, out)
+                self.assertEqual(sim.repo_file("lanzate-datos", "data/landings.js"), before)
+
     def test_sitemap_has_dates_and_business_data_only_for_real_clients(self):
         status, client = self.team.call("POST", "/api/clientes", {
             "nombre": "Negocio Real", "tipo_cliente": "real", "telefono": "+54 11 4555-1234", "email": "hola@negocioreal.com.ar",
@@ -595,6 +631,17 @@ class ApiTest(unittest.TestCase):
         self.assertRegex(sitemap, r"/l/%s/inicio/</loc><lastmod>\d{4}-\d{2}-\d{2}</lastmod>" % client["slug"])
         self.team.call("DELETE", "/api/landings/%d" % saved["id"])
         self.team.call("DELETE", "/api/clientes/%d" % client["id"])
+
+    def test_gallery_order_updates_only_example_fields(self):
+        # El panel manda ejemplo y ejemplo_orden juntos: no debe tratarse como un guardado completo.
+        before = next(l for l in read_js("lanzate-datos", "data/landings.js") if l["id"] == self.landing["id"])
+        status, out = self.team.call("PUT", "/api/landings/%d" % self.landing["id"], {"ejemplo": True, "ejemplo_orden": 3})
+        self.assertEqual(status, 200, out)
+        self.assertEqual(out["ejemplo_orden"], 3)
+        after = next(l for l in read_js("lanzate-datos", "data/landings.js") if l["id"] == self.landing["id"])
+        self.assertEqual(after["html"], before["html"])
+        self.assertEqual(after["items"], before["items"])
+        self.assertEqual(self.team.call("PUT", "/api/landings/%d" % self.landing["id"], {"ejemplo": True, "ejemplo_orden": -1})[0], 400)
 
 
 @unittest.skipUnless(armado_url(), "hace falta Node con jsdom (npm ci)")

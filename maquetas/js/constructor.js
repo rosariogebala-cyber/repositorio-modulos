@@ -1134,7 +1134,7 @@
       .concat(choice.sections.map(function (section) { return section.m; }), "footer-" + choice.footer);
   }
 
-  function categoryTemplateItems(choice) {
+  function categoryTemplateItems(choice, client) {
     var ids = templateIds(choice);
     if (ids.some(function (id) { return !byId[id]; })) return null;
     var anchor = function (id) { return "#" + slugify(byId[id].group); };
@@ -1197,10 +1197,11 @@
       el.replaceChildren(text.slice(0, at), brand, text.slice(at + "Marca Ejemplo".length));
     });
 
-    var accent = templateStyle(choice).accent;
+    var accent = normalizeHex(client && client.color_primario) || templateStyle(choice).accent;
     var tint = "#" + accent.slice(1).match(/../g).map(function (part) {
       return Math.round(255 * 0.91 + parseInt(part, 16) * 0.09).toString(16);
     }).join("");
+    if (client && normalizeHex(client.color_secundario)) tint = normalizeHex(client.color_secundario) || tint;
     var tinted = choice.tint || "par";
     var content = choice.sections.map(function (section, index) {
       var item = templateModule(section, ctx);
@@ -1260,6 +1261,33 @@
     };
   }
 
+
+  function inheritClientBrand(client, fallback) {
+    if (!client) return fallback;
+    var brand = client.marca || {};
+    var primary = normalizeHex(client.color_primario) || fallback.marca || fallback.acento;
+    var background = normalizeHex(brand.fondo) || "#ffffff";
+    var mood = contrastRatio("#ffffff", background) >= 7 ? "oscuro" : "claro";
+    var colors = deriveColors(primary, mood);
+    var accent = normalizeHex(brand.acento) || primary;
+    colors.acento = reachContrast(accent, "#ffffff", 4.6);
+    colors.titulos = reachContrast(primary, background, 7);
+    colors.parrafos = reachContrast(mix(primary, mood === "oscuro" ? "#ffffff" : "#444444", 0.35), background, 7);
+    colors.etiquetas = reachContrast(primary, background, 5.5);
+    colors.iconos = reachContrast(accent, background, 4.5);
+    colors.tipografia = fallback.tipografia || "moderna";
+    if (normalizeHex(brand.fondo)) colors.fondoMarca = background;
+    if (normalizeHex(client.color_secundario)) colors.secundarioMarca = normalizeHex(client.color_secundario);
+    if (A.brandFont(brand.tipografia_titulos)) colors.fuenteTitulos = brand.tipografia_titulos;
+    if (A.brandFont(brand.tipografia_textos)) colors.fuenteTextos = brand.tipografia_textos;
+    return colors;
+  }
+
+  function brandFontNotice(client) {
+    var brand = client && client.marca || {};
+    var missing = [brand.tipografia_titulos,brand.tipografia_textos].filter(function(font){return font && !A.brandFont(font);});
+    return missing.length ? " Fuentes sin instalar: " + Array.from(new Set(missing)).join(", ") + ". Se usa una alternativa de la plantilla hasta incorporar los archivos autorizados." : "";
+  }
 
   var templateStart = document.querySelector("[data-template-start]");
   var landingEditor = document.querySelector("[data-landing-editor]");
@@ -1402,6 +1430,7 @@
         });
         var finished = false;
         function group(section) { return byId[section.m].group || section.m.replace(/-[^-]+$/, ""); }
+        function used() { return 1 + ordered.filter(function (entry) { return group(entry.section) !== "donde-nos-encontramos"; }).length; }
         function done(result) {
           if (finished) return;
           finished = true;
@@ -1462,13 +1491,13 @@
             }));
             list.appendChild(item);
           });
-          counter.textContent = (focusAction ? "Orden o selección actualizados. " : "") + "Hero + " + ordered.length + " secciones · " + (ordered.length + 1) +
+          counter.textContent = (focusAction ? "Orden o selección actualizados. " : "") + "Hero + " + ordered.length + " módulos · " + used() +
             " de " + included + " incluidas.";
           var usedGroups = new Set(ordered.map(function (entry) { return group(entry.section); }));
           var extras = candidates.filter(function (candidate) { return !usedGroups.has(group(candidate)); });
           addSelect.replaceChildren(new Option("Elegí una sección", ""));
           extras.forEach(function (entry) { addSelect.add(new Option(group(entry), entry.m)); });
-          addButton.disabled = !extras.length || ordered.length >= included - 1;
+          addButton.disabled = !extras.some(function (entry) { return used() < included || group(entry) === "donde-nos-encontramos"; });
           accept.disabled = ordered.length < 1;
           // Los controles se recrean: restaurar el foco evita perder la posición del teclado.
           if (focusAction) {
@@ -1478,9 +1507,9 @@
           }
         }
         addButton.onclick = function () {
-          if (!addSelect.value || ordered.length >= included - 1) return;
+          if (!addSelect.value) return;
           var section = candidates.find(function (entry) { return entry.m === addSelect.value; });
-          if (section) ordered.push({ section: section, reason: "Agregada manualmente durante la revisión" });
+          if (section && (used() < included || group(section) === "donde-nos-encontramos")) ordered.push({ section: section, reason: "Agregada manualmente durante la revisión" });
           render();
         };
         cancel.onclick = function () { done(false); };
@@ -1553,9 +1582,10 @@
         var explanations = [];
         var seenGroups = new Set();
         function addRecommended(section, reason) {
-          if (!section || sections.length >= included - 1) return;
+          if (!section) return;
           var group = byId[section.m].group || section.m.replace(/-[^-]+$/, "");
           if (seenGroups.has(group)) return;
+          if (group !== "donde-nos-encontramos" && sections.filter(function (entry) { return (byId[entry.m].group || entry.m.replace(/-[^-]+$/, "")) !== "donde-nos-encontramos"; }).length >= included - 1) return;
           seenGroups.add(group);
           sections.push(section);
           explanations.push({ name: group, reason: reason });
@@ -1602,7 +1632,7 @@
           sections: sections,
           highlights: []
         });
-        var items = categoryTemplateItems(choice);
+        var items = categoryTemplateItems(choice, client);
         if (!items) throw new Error("La plantilla elegida tiene módulos que no están en la biblioteca.");
         var includedCount = countPlanSections(items);
         if (includedCount > included) {
@@ -1628,7 +1658,7 @@
         colors.titulos = analysis.colores.titulo;
         colors.parrafos = analysis.colores.texto;
         colors.tipografia = analysis.tipografia;
-        state.colores = colors;
+        state.colores = inheritClientBrand(client, colors);
         savedSnapshot = null;
         nameInput.value = state.name;
         renderClients();
@@ -1641,7 +1671,7 @@
         var reasons = explanations.map(function (entry) { return entry.name + ": " + entry.reason; }).join(" · ");
         say("Selección recomendada: " + (reasons || "solo portada, falta información para proponer más secciones") + ". " +
             "Propuesta de " + selectedPlan.nombre + ": " + includedCount + " de " + included +
-            " secciones incluidas (hero incluido, navegación y footer sin cargo)." +
+            " secciones incluidas (hero incluido; navegación, WhatsApp, ubicación y footer sin consumir cupo)." +
             (includedCount < included ? " Quedan " + (included - includedCount) + " secciones disponibles para completar con contenido confirmado." : "") +
             " Verificá todos los textos y reemplazá las fotos de ejemplo antes de guardar o publicar." +
             (facts ? " Datos detectados para comprobar: " + facts : "") +
@@ -1667,6 +1697,7 @@
     var categorySelect = dialog.querySelector("[data-template-category]");
     var choiceSelect = dialog.querySelector("[data-template-choice]");
     var deviceSelect = dialog.querySelector("[data-template-device]");
+    var brandClientSelect = dialog.querySelector("[data-template-client]");
     var preview = dialog.querySelector("[data-template-preview]");
     var modules = dialog.querySelector("[data-template-modules]");
     var use = dialog.querySelector("[data-template-use]");
@@ -1674,24 +1705,30 @@
     var items;
     var style;
     var choice;
+    brandClientSelect.replaceChildren(new Option("Elegí un cliente", ""));
+    clients.forEach(function(c){brandClientSelect.add(new Option(c.nombre,String(c.id)));});
+    brandClientSelect.value=state.clienteId ? String(state.clienteId) : "";
+    function selectedTemplateClient(){return clients.find(function(c){return String(c.id)===brandClientSelect.value;}) || null;}
+    brandClientSelect.onchange=function(){renderTemplatePreview();};
 
     function renderTemplatePreview() {
       choice = categoryTemplates(category)[Number(choiceSelect.value)];
-      items = categoryTemplateItems(choice);
+      var client = selectedTemplateClient();
+      items = categoryTemplateItems(choice, client);
       style = templateStyle(choice);
-      use.disabled = !items;
+      use.disabled = !items || !client;
       if (!items) {
         preview.srcdoc = "";
         modules.textContent = "El catálogo todavía está cargando.";
         return;
       }
-      modules.textContent = items.map(function (item) { return byId[item.id].group; }).join(" · ");
+      modules.textContent = (client ? "Marca: " + client.nombre + ". " + brandFontNotice(client) + " · " : "Elegí un cliente para aplicar su identidad. ") + items.map(function (item) { return byId[item.id].group; }).join(" · ");
       var current = state;
       var markup;
       try {
         state = {
-          name: choice.name, clienteId: null, items: items, estilo: "",
-          colores: suggestedStyleColors(style, choice.font)
+          name: client ? client.nombre : choice.name, clienteId: client ? client.id : null, items: items, estilo: "",
+          colores: inheritClientBrand(client, suggestedStyleColors(style, choice.font))
         };
         markup = buildDocument({ base: baseUrl(), staticPreview: true });
       } finally {
@@ -1703,7 +1740,7 @@
         var found = window.LanzateReglas.contrast(doc.body, preview.contentWindow);
         if (found.length) modules.textContent += " · " + found[0].text + " " + found[0].detail;
       };
-      preview.srcdoc = markup;
+      if (preview.srcdoc !== markup) preview.srcdoc = markup;
     }
 
     function renderChoices(selectedIndex) {
@@ -1728,17 +1765,22 @@
     updateDevice();
     dialog.querySelector("[data-template-close]").onclick = function () { dialog.close(); };
     use.onclick = function () {
-      if (!items) return;
+      var client = selectedTemplateClient();
+      if (!items || !client) return;
       if ((state.items.length || (state.landingId && !templateStart.hidden)) && !window.confirm("La plantilla reemplaza los módulos y la paleta de esta landing. ¿Querés aplicarla?")) return;
-      if (state.landingId && !templateStart.hidden) startNew(state.clienteId);
+      if (state.landingId && !templateStart.hidden) startNew(client.id);
+      if (state.landingId && state.clienteId !== client.id) { say("No se puede cambiar el cliente de una landing existente desde la plantilla.","warn"); return; }
+      state.clienteId = client.id;
+      if (!state.landingId) state.planId = client.plan || state.planId || "";
+      renderClients();
       state.items = items;
       state.ignorados = [];
-      state.colores = suggestedStyleColors(style, choice.font);
+      state.colores = inheritClientBrand(currentClient(), suggestedStyleColors(style, choice.font));
       update();
       showTab("order");
       dialog.close();
       if (landingEditor.hidden) showLandingEditor(true);
-      say("Plantilla aplicada. Personalizá los textos, las fotos y los datos antes de guardar.", "ok");
+      say("Plantilla aplicada." + (currentClient() && currentClient().marca ? " Identidad de marca incorporada." : "") + " Personalizá los textos, las fotos y los datos antes de guardar." + brandFontNotice(currentClient()), "ok");
     };
     renderChoices(initialChoice == null ? 0 : initialChoice);
     dialog.showModal();
@@ -1772,6 +1814,8 @@
     var current = state.colores || {};
     var next = deriveColors(marca || current.marca || (currentClient() || {}).color_primario || current.acento, ambiente || current.ambiente || "claro");
     if (current.tipografia) next.tipografia = current.tipografia;
+    if (current.fuenteTitulos) next.fuenteTitulos = current.fuenteTitulos;
+    if (current.fuenteTextos) next.fuenteTextos = current.fuenteTextos;
     if (current.ritmo) next.ritmo = current.ritmo;
     if (current.corte) next.corte = current.corte;
     rememberPalette();
@@ -2016,7 +2060,7 @@
             '<em style="background:' + combo.acento + '"></em></span>' +
           '<span class="lb-mini-band" style="background:' + paper + '"><i style="background:' + combo.iconos + '"></i><i style="background:' + combo.iconos + '"></i><i style="background:' + combo.iconos + '"></i></span>' +
         '</span><span class="lb-style-name">' + style.name + '</span>';
-      button.setAttribute("aria-label", "Usar la combinación " + style.name);
+      // Use the visible palette name as the accessible name (WCAG 2.5.3).
       button.onclick = function () { applySuggestedStyle(style); };
       list.appendChild(button);
     });
@@ -2154,34 +2198,31 @@
 
   function baseUrl() { return new URL("./", location.href).href; }
 
+  // Fixed logical viewport: measuring an iframe by resizing its own viewport
+  // causes vh-based heroes, sticky navigation and scrollbars to feed back into layout.
+  var lastFitKey = "";
   function fitPreview() {
     var width = clientMode() ? 1280 : device;
     var avail = viewport.clientWidth - 32;
+    if (avail <= 0) return;
     var scale = Math.min(1, avail / width);
+    var logicalHeight = Math.round(width <= 480 ? 812 : 900);
+    var key = [width, avail, logicalHeight, !!state.items.length].join(":");
+    if (key === lastFitKey) return;
+    lastFitKey = key;
     deviceFrame.style.width = width + "px";
+    deviceFrame.style.height = logicalHeight + "px";
+    frame.style.height = logicalHeight + "px";
     deviceFrame.style.transform = "scale(" + scale + ")";
+    deviceFrame.style.marginLeft = Math.max(0, (avail - width * scale) / 2) + "px";
+    viewport.style.height = state.items.length ? Math.ceil(logicalHeight * scale + 32) + "px" : "";
     var doc = frameDoc();
     if (doc) doc.documentElement.style.setProperty("--lb-ui-scale", (1 / scale).toFixed(3));
-    deviceFrame.style.marginLeft = Math.max(0, (avail - device * scale) / 2) + "px";
-    var h = frame.offsetHeight;
-    viewport.style.height = state.items.length ? (h * scale + 32) + "px" : "";
-  }
-
-  function syncFrameHeight() {
-    try {
-      var doc = frame.contentDocument;
-      if (!doc || !doc.body) return;
-      frame.style.height = Math.max(400, doc.documentElement.scrollHeight) + "px";
-      fitPreview();
-    } catch (e) { /* noop */ }
   }
 
   frame.addEventListener("load", function () {
-    syncFrameHeight();
-    try {
-      var win = frame.contentWindow;
-      if (win.ResizeObserver) new win.ResizeObserver(syncFrameHeight).observe(frame.contentDocument.body);
-    } catch (e) { /* noop */ }
+    lastFitKey = "";
+    fitPreview();
     setupEditing();
     scheduleQa(300);
     var pend = pendingSelect;
@@ -2968,6 +3009,7 @@
     if (Object.keys(cur).length) it.imagenes[imgSel.key] = cur;
     else delete it.imagenes[imgSel.key];
     if (!Object.keys(it.imagenes).length) delete it.imagenes;
+    if (change.src && change.src !== (orig.src || "")) { delete cur.width; delete cur.height; }
     var data = { src: change.src, alt: change.alt };
     imgSel.el.closest("section.mq-block").querySelectorAll('[data-lb-i="' + imgSel.key + '"]').forEach(function (o) { setImage(o, data); });
     mirrorLive(imgSel.el);
@@ -4080,12 +4122,14 @@
       var has = state.items.length > 0;
       placeholder.hidden = has;
       deviceFrame.hidden = !has;
-      if (!has) { viewport.style.height = ""; scheduleQa(0); return; }
-      frame.srcdoc = buildDocument({ base: baseUrl(), preview: true, tools: true });
+      if (!has) { lastFitKey = ""; viewport.style.height = ""; scheduleQa(0); return; }
+      var markup = buildDocument({ base: baseUrl(), preview: true, tools: true });
+      if (frame.srcdoc !== markup) frame.srcdoc = markup;
       if (clientMode() && changeFrame) {
         changePane.hidden = false;
         split.hidden = false;
-        changeFrame.srcdoc = buildDocument({ base: baseUrl(), preview: true, marks: true });
+        var changes = buildDocument({ base: baseUrl(), preview: true, marks: true });
+        if (changeFrame.srcdoc !== changes) changeFrame.srcdoc = changes;
       }
       fitPreview();
     }, 220);
@@ -4256,7 +4300,7 @@
     var h = 400;
     try {
       changeFrame.style.height = "400px";
-      h = Math.max(400, doc.documentElement.scrollHeight);
+      h = Math.max(1, Math.ceil(doc.body.getBoundingClientRect().height));
     } catch (e) { /* noop */ }
     changeFrame.style.height = h + "px";
     changeDevice.style.height = h + "px";
@@ -4325,12 +4369,12 @@
   }
 
   function currentClient() {
-    return clients.find(function (c) { return c.id === state.clienteId; }) || null;
+    return clients.find(function (c) { return state.clienteId != null && String(c.id) === String(state.clienteId); }) || null;
   }
   function countPlanSections(items) {
     return (items || []).filter(function (it) {
       var section = String(it.id || "").replace(/-[^-]+$/, "");
-      return ["navegacion", "footer", "whatsapp"].indexOf(section) === -1;
+      return ["navegacion", "footer", "whatsapp", "donde-nos-encontramos"].indexOf(section) === -1;
     }).length;
   }
   function planSectionWarning() {
@@ -4344,7 +4388,7 @@
     var count = countPlanSections(state.items);
     var extra = Math.max(0, count - limit);
     return { extra: extra, text: "Plan de esta landing: " + planName + ". " + count + " de " + limit +
-      " secciones incluidas." + (extra ? " " + extra + (extra === 1 ? " sección adicional" : " secciones adicionales") +
+      " secciones de contenido incluidas. Navegación, WhatsApp, ubicación y footer no consumen cupo." + (extra ? " " + extra + (extra === 1 ? " sección adicional" : " secciones adicionales") +
       ". Podés continuar, pero corresponde revisar su presupuesto y aprobación antes de publicar." : "") };
   }
   var planSectionNote = document.createElement("p");
@@ -4816,7 +4860,10 @@
 
   clientSelect.addEventListener("change", function () {
     state.clienteId = clientSelect.value ? Number(clientSelect.value) : null;
-    if (!state.landingId) state.planId = (currentClient() || {}).plan || "";
+    if (!state.landingId) {
+      state.planId = (currentClient() || {}).plan || "";
+      if (!state.items.length) state.colores = inheritClientBrand(currentClient(), deriveColors((currentClient() || {}).color_primario, "claro"));
+    }
     landingPlanSelect.value = state.planId;
     renderMode();
     renderPreview();
@@ -4935,21 +4982,134 @@
     if (!state.landingId) return;
     window.open("/api/landings/" + state.landingId + "/borrador/vista", "_blank", "noopener,noreferrer");
   });
-  qaReviewBtn.addEventListener("click", function () {
+  function workflowQuality() {
     if (!state.landingId) return;
     workflowReport.hidden = false;
-    workflowReport.textContent = "Analizando estructura, contenido, plan y SEO…";
-    api("GET", "/api/landings/" + state.landingId + "/qa").then(function (report) {
-      var problems = (report.errores || []).map(function (error) { return "• " + error; });
-      var warnings = (report.advertencias || []).map(function (warn) { return "• " + warn; });
-      workflowReport.textContent = "Plan: " + (report.plan || "Sin definir") +
-        " · " + report.secciones + "/" + report.limite + " secciones.\\n" +
-        (problems.length ? "Correcciones necesarias:\\n" + problems.join("\\n") :
-          "Sin errores detectados por las comprobaciones automáticas.") +
-        (warnings.length ? "\\nRecomendaciones de rendimiento y SEO:\\n" + warnings.join("\\n") : "") +
-        "\\nLa revisión automática no reemplaza una auditoría manual WCAG 2.2 AA.";
-    }).catch(function (err) { workflowReport.textContent = err.message; });
-  });
+    if (isDirty()) {
+      workflowReport.textContent = "Hay cambios sin guardar. Guardá el borrador y volvé a revisar calidad.";
+      return;
+    }
+    var id = state.landingId, revision = state.borradorRevision, before = snapshot();
+    workflowReport.textContent = "Analizando el borrador guardado…";
+    qaReviewBtn.disabled = true;
+    api("GET", "/api/landings/" + id + "/qa").then(function (report) {
+      if (id !== state.landingId || revision !== state.borradorRevision || before !== snapshot() || isDirty()) {
+        workflowReport.textContent = "La landing cambió. Guardá y revisá nuevamente.";
+        return;
+      }
+      renderWorkflowQuality(report);
+    }).catch(function (err) { workflowReport.textContent = err.message; })
+      .finally(function () { renderMode(); });
+  }
+
+  function workflowButton(label, callback) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn-nx-outline btn-sm";
+    button.textContent = label;
+    button.addEventListener("click", callback);
+    return button;
+  }
+  function workflowText(parent, tag, text, css) {
+    var el = document.createElement(tag);
+    el.textContent = text;
+    if (css) el.className = css;
+    parent.appendChild(el);
+    return el;
+  }
+  function focusDescription() {
+    var box = descInput.closest("details");
+    if (box) box.open = true;
+    descInput.scrollIntoView({block:"center"});
+    descInput.focus();
+  }
+  function dimensionTargets() {
+    var doc = frameDoc();
+    if (!doc) return [];
+    return Array.from(doc.querySelectorAll("img:not([width]), img:not([height])")).filter(function (img) {
+      return img.isConnected && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0 &&
+        !img.hasAttribute("srcset") && !img.closest("picture, .nx-brand") &&
+        img.hasAttribute("data-lb-i") && !!state.items[moduleIndex(img)];
+    });
+  }
+  function fixDimensions() {
+    var targets = dimensionTargets();
+    targets.forEach(function (img) {
+      var it = state.items[moduleIndex(img)], key = img.getAttribute("data-lb-i");
+      it.imagenes = it.imagenes || {};
+      it.imagenes[key] = Object.assign({}, it.imagenes[key], {width:img.naturalWidth,height:img.naturalHeight});
+    });
+    if (!targets.length) {
+      say("No hay imágenes editables con dimensiones verificadas. Revisá las imágenes restantes manualmente.", "warn");
+      return;
+    }
+    update();
+    workflowReport.textContent = "Dimensiones incorporadas en " + targets.length + " imágenes. Guardá el borrador y volvé a revisar calidad.";
+    workflowReport.appendChild(workflowButton("Guardar borrador", createLanding));
+  }
+  function locateQualityImage() {
+    var doc = frameDoc();
+    var img = doc && Array.from(doc.querySelectorAll("img")).find(function (el) {
+      return !el.hasAttribute("width") || !el.hasAttribute("height");
+    });
+    if (img) { showIssue({el:img,module:moduleIndex(img)}); }
+    else goTo("qa");
+  }
+  function renderWorkflowQuality(report) {
+    workflowReport.replaceChildren();
+    var errors = report.errores || [], warnings = report.advertencias || [];
+    workflowText(workflowReport, "h2", "Control de calidad");
+    workflowText(workflowReport, "p", errors.length ? "Hay correcciones obligatorias antes de aprobar." : "Sin errores bloqueantes detectados en el borrador guardado.", errors.length ? "lz-quality-block" : "lz-quality-ok");
+    workflowText(workflowReport, "p", "Plan " + (report.plan || "Sin definir") + " · " + report.secciones + "/" + report.limite + " secciones de contenido. " + (report.secciones > report.limite ? "Requiere aprobación de adicionales." : "Dentro del cupo."));
+    function group(title, entries, mandatory) {
+      workflowText(workflowReport, "h3", title + " (" + entries.length + ")");
+      if (!entries.length) { workflowText(workflowReport, "p", "Sin pendientes."); return; }
+      entries.forEach(function (issue) {
+        var item = document.createElement("div");
+        item.className = "lz-quality-item " + (mandatory ? "lz-quality-required" : "");
+        var seo = /descripción.*SEO/i.test(issue);
+        var dimensions = /dimensiones explícitas/i.test(issue);
+        workflowText(item, "strong", seo ? (mandatory ? "Falta la descripción para Google" : "Mejorar la descripción para Google") : dimensions ? "Reservar espacio para las imágenes" : issue);
+        workflowText(item, "p", seo ? "Completá una descripción breve con información real del negocio. Orientación: 70 a 160 caracteres." : dimensions ? "Lanzate puede calcular las dimensiones reales de las imágenes editables ya cargadas. Las restantes requieren revisión." : mandatory ? "Corregí este punto antes de continuar. El panel lateral muestra los problemas por módulo." : "Revisá este punto para mejorar la landing; no impide por sí solo publicar.");
+        if (seo) {
+          item.appendChild(workflowButton("Editar descripción", focusDescription));
+          if (mandatory) {
+            var suggest = workflowButton("Sugerir desde el contenido", function () {
+              var doc = frameDoc();
+              // Module headings are h2 in the editor; publication supplies h1.
+              var section = doc && (doc.querySelector('.mq-block[data-module^="hero"]') || doc.querySelector('.mq-block:has(h1)') || doc.querySelector('.mq-block:has(h2)'));
+              var hero = section && section.querySelector("h1, h2");
+              var lead = section && Array.from(section.querySelectorAll("p")).find(function (p) { return p.textContent.trim().length >= 35; });
+              var value = [hero && hero.textContent, lead && lead.textContent].filter(Boolean).join(". ").replace(/\\s+/g," ").trim();
+              if (!value) { focusDescription(); workflowText(item, "p", "No encontré texto suficiente en la vista previa. Completá la descripción manualmente."); return; }
+              var candidate = value.length > 160 ? value.slice(0,160).replace(/\\s+\\S*$/, "") : value;
+              if (!window.confirm("Revisá esta propuesta antes de usarla:\\n" + candidate + "\\n\\n¿Aplicarla al borrador?")) return;
+              state.descripcion = candidate; renderDesc(true); renderMode(); saveDraft(); focusDescription();
+              workflowText(item, "p", "Descripción aplicada. Guardá el borrador y volvé a validar.");
+              item.appendChild(workflowButton("Guardar borrador", createLanding));
+            });
+            item.appendChild(suggest);
+          }
+        } else if (dimensions) {
+          item.appendChild(workflowButton("Calcular dimensiones", fixDimensions));
+          item.appendChild(workflowButton("Ir a imagen", locateQualityImage));
+        } else if (/secciones adicionales|plan no está/i.test(issue)) {
+          item.appendChild(workflowButton("Revisar plan", function () { goTo("plan"); }));
+        } else if (/canal de contacto/i.test(issue)) {
+          item.appendChild(workflowButton("Editar cliente", function () { openClientForm("telefono"); }));
+        } else {
+          item.appendChild(workflowButton("Ver problemas por módulo", function () { goTo("qa"); }));
+        }
+        workflowReport.appendChild(item);
+      });
+    }
+    group("Correcciones obligatorias", errors, true);
+    group("Mejoras recomendadas", warnings, false);
+    workflowText(workflowReport, "p", "La comprobación automática no certifica WCAG 2.2 AA. Revisá accesibilidad, contenido y navegación manualmente antes de publicar.");
+    workflowReport.appendChild(workflowButton("Volver a validar", workflowQuality));
+    workflowReport.appendChild(workflowButton("Cerrar", function () { workflowReport.hidden = true; qaReviewBtn.focus(); }));
+  }
+  qaReviewBtn.addEventListener("click", workflowQuality);
   publishedPreviewBtn.addEventListener("click", function () {
     if (!state.landingId || !state.publicada || !state.urlPublicada) return;
     compareDialog.querySelector("[data-lb-compare-draft]").src =
@@ -5066,6 +5226,7 @@
   var typographySelect = document.querySelector("[data-lb-typography]");
   if (typographySelect) typographySelect.addEventListener("change", function () {
     var next = Object.assign({}, state.colores);
+    delete next.fuenteTitulos; delete next.fuenteTextos;
     if (Object.hasOwn(LANDING_FONTS, typographySelect.value)) next.tipografia = typographySelect.value;
     else delete next.tipografia;
     state.colores = Object.keys(next).length ? next : null;
