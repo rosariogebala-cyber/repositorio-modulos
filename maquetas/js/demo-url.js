@@ -119,7 +119,10 @@
       }
       return section;
     });
-    if (choice.target && !choice.sections.some(function (s) { return s.m.indexOf(choice.target) === 0; })) delete choice.target;
+    if (choice.target && !choice.sections.some(function (s) { return s.m.indexOf(choice.target) === 0; })) {
+      delete choice.target;            // el botón llevaba a una sección quitada (por ejemplo, la carta con precios)
+      choice.action = GENERIC_ACTION;
+    }
     revisar.push("Fotos: son de la plantilla. Reemplazalas por las del comercio antes de mostrar la demo.");
     return { choice: choice, revisar: revisar, quitado: quitado };
   }

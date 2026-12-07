@@ -57,3 +57,11 @@ test("usa los servicios reales en la sección de servicios", () => {
   const section = choice.sections.find((s) => /^(servicios-productos|productos|beneficios)-/.test(s.m));
   assert.deepEqual(section.items.map((i) => i.split("|")[0]), ["Limpieza facial", "Depilación"]);
 });
+
+test("si se quita la sección del botón principal, el botón pasa a uno genérico", () => {
+  const category = categories.find((c) => c.id === "gastronomia");
+  category.templates.forEach((template) => {
+    const { choice } = demo.demoChoice(template, { nombre: "X" });
+    if (template.target && !choice.target) assert.equal(choice.action, "Consultanos");
+  });
+});
