@@ -32,7 +32,7 @@ test -s public/site_demo/css/main.css
 # al repositorio durante las visitas y no altera el panel ni sus datos.
 negocios_tmp="$commercial_tmp/negocios"
 mkdir -p "$negocios_tmp"
-curl -fsSL --retry 3 -o "$negocios_tmp/site.tar.gz" https://codeload.github.com/rosariogebala-cyber/lanzate/tar.gz/365f577db82133479a109c276f36d7c8f600c51e
+curl -fsSL --retry 3 -o "$negocios_tmp/site.tar.gz" https://codeload.github.com/rosariogebala-cyber/lanzate/tar.gz/6a458b02ae37a0e6e82e3d2223c46a4e667f9f48
 tar -xzf "$negocios_tmp/site.tar.gz" -C "$negocios_tmp" --strip-components=1
 mkdir -p public/negocios
 for file in "$negocios_tmp"/*.html "$negocios_tmp"/sitemap.xml; do
@@ -51,4 +51,19 @@ test -s public/negocios/proyectos/portal-pilates/index.html
 grep -q 'www.lanzate.com.ar/negocios/' public/negocios/index.html
 
 # Invalidar caché de los scripts de medición al cambiar su versión.
-find public/negocios -type f -name '*.html' -exec sed -Ei 's#(js/(config|medicion)\.js)(\?v=[^"]*)?"#\1?v=20261207ga4"#g' {} +
+find public/negocios -type f -name '*.html' -exec sed -Ei 's#(js/(config|medicion)\.js)(\?v=[^"]*)?"#\1?v=20261207sprint"#g' {} +
+
+# Robots del dominio: no sustituye la autenticación de zonas privadas.
+cat > public/robots.txt <<'ROBOTS'
+User-agent: *
+Disallow: /portal/
+Disallow: /maquetas/
+Disallow: /api/
+Disallow: /data/
+Disallow: /pedidos/
+Disallow: /site_demo/
+Sitemap: https://www.lanzate.com.ar/negocios/sitemap.xml
+ROBOTS
+
+# Renovar también CSS y JS de la interfaz tras las correcciones.
+find public/negocios -type f -name '*.html' -exec sed -Ei 's#((css/main\\.css|js/main\\.js))(\\?v=[^"]*)?"#\\1?v=20261207sprint"#g' {} +
