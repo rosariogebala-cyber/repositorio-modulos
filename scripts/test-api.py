@@ -200,22 +200,46 @@ class ApiTest(unittest.TestCase):
             self.assertIsNone(sim.repo_file("repositorio-modulos", path))
             self.assertIsNotNone(sim.repo_file("lanzate-datos", path))
 
+    def test_basic_modules_do_not_consume_plan_quota(self):
+        # Load server functions without starting HTTP listener.
+        import sys
+        sys.path.insert(0, str(ROOT))
+        import server
+        items = [{"id": name + "-1"} for name in (
+            "navegacion", "whatsapp", "donde-nos-encontramos", "footer",
+            "hero-full-imagen", "servicios", "productos", "beneficios")]
+        self.assertEqual(len(server.content_sections(items)), 4)
+
+    def test_advanced_tracking_requires_pro(self):
+        import sys
+        sys.path.insert(0, str(ROOT))
+        import server
+        codes = {"ga4": "G-AB12CD34EF", "gtm": "", "meta_pixel": ""}
+        row = {"plan_id": "express", "plan_condiciones": {"id": "express"}, "medicion": codes}
+        self.assertFalse(server.advanced_tracking(row, {})["incluida"])
+        self.assertEqual(server.advanced_tracking(row, {})["ga4"], "")
+        row.update(plan_id="pro", plan_condiciones={"id": "pro"})
+        self.assertTrue(server.advanced_tracking(row, {})["incluida"])
+        self.assertEqual(server.advanced_tracking(row, {})["ga4"], codes["ga4"])
+        self.assertEqual(server.advanced_tracking({"plan_id": "pro", "plan_condiciones": {"id": "pro"}}, codes)["ga4"], "")
+
     # --- Portal ---------------------------------------------------------------------------
     def portal_access(self, usuario="prueba-portal"):
         status, out = self.team.call("POST", "/api/clientes/%d/acceso" % self.client_id, {"usuario": usuario, "clave": ""})
         self.assertEqual(status, 200, out)
         return out["clave_nueva"]
 
-    def test_portal_password_is_visible_to_the_team_and_stored_encrypted(self):
+    def test_portal_password_is_hash_only_and_not_retrievable(self):
         clave = self.portal_access()
         self.assertGreaterEqual(len(clave), 8)
         row = next(c for c in read_js("lanzate-datos", "data/clientes.js") if c["id"] == self.client_id)
-        self.assertIn("clave", row["portal"], "el equipo tiene que poder ver la contraseña")
+        self.assertNotIn("clave", row["portal"], "no guardar copia recuperable")
+        self.assertTrue(row["portal"]["hash"].startswith("scrypt$"))
         self.assertNotIn(clave, sim.repo_file("lanzate-datos", "data/clientes.js").decode("utf-8"), "se guarda cifrada")
-        self.assertEqual(self.team.call("GET", "/api/clientes/%d" % self.client_id)[1].get("portal_clave"), clave)
+        self.assertEqual(self.team.call("GET", "/api/clientes/%d" % self.client_id)[1].get("portal_clave"), "")
         status, out = self.team.call("POST", "/api/clientes/%d/acceso" % self.client_id, {"usuario": "prueba-portal", "clave": "una-clave-elegida"})
         self.assertEqual(status, 200, out)
-        self.assertEqual(self.team.call("GET", "/api/clientes/%d" % self.client_id)[1].get("portal_clave"), "una-clave-elegida")
+        self.assertEqual(self.team.call("GET", "/api/clientes/%d" % self.client_id)[1].get("portal_clave"), "")
         portal = Client(self.base, "10.4.0.1")
         status, _ = portal.call("POST", "/api/portal/login", {"usuario": "prueba-portal", "clave": "una-clave-elegida", "sitio": self.slug})
         self.assertEqual(status, 200)
@@ -339,13 +363,81 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 400, out)
         self.assertIn("error", out)
 
+    def test_ficha_360_sin_informacion_sensible_y_sin_pagos_inventados(self):
+        """Caso aislado para no alterar el cliente que usan otros tests del backoffice."""
+        status, created = self.team.call("POST", "/api/clientes", {"nombre": "Ficha 360 pruebas"})
+        self.assertEqual(status, 200, created)
+        cid = created["id"]
+        try:
+            status, result = self.team.call("GET", "/api/gestion/clientes/%d" % cid)
+            self.assertEqual(status, 200, result)
+            self.assertIn("cliente", result)
+            self.assertIn("actividad", result)
+            self.assertIn("alertas", result)
+            self.assertIn("solicitudes", result)
+            self.assertIn("resumen_360", result)
+            self.assertNotIn("portal", result["cliente"])
+            self.assertNotIn("portal_clave", result["cliente"])
+            self.assertNotIn("portal_usuario", result["cliente"])
+            self.assertEqual(result["resumen_360"]["pagos_pendientes"], 0)
+            self.assertEqual(result["resumen_360"]["saldos_pendientes"], {"ARS": 0, "USD": 0})
+            self.assertEqual(result["resumen_360"]["landings"], 0)
+            self.assertTrue(any(event["tipo"] == "cliente" for event in result["actividad"]))
+            status, updated = self.team.call("POST", "/api/gestion/clientes/%d/movimientos" % cid, {
+                "revision": result["revision"], "concepto": "Cuota registrada",
+                "importe_centavos": 1200000, "moneda": "ARS", "estado": "pendiente",
+                "vencimiento": "2026-11-24"})
+            self.assertEqual(status, 200, updated)
+            self.assertEqual(updated["resumen_360"]["pagos_pendientes"], 1)
+            self.assertEqual(updated["resumen_360"]["saldos_pendientes"]["ARS"], 1200000)
+            self.assertTrue(any(event["tipo"] == "pago" for event in updated["actividad"]))
+        finally:
+            self.team.call("DELETE", "/api/clientes/%d" % cid)
+
+    def test_gestion_clientes_pagos_y_seguimiento(self):
+        """La cartera parte sin cobros inventados, preserva ARS/USD y aísla datos privados."""
+        status, dashboard = self.team.call("GET", "/api/gestion/clientes")
+        self.assertEqual(status, 200, dashboard)
+        summary = next(c for c in dashboard["clientes"] if c["id"] == self.client_id)
+        self.assertFalse(summary["tiene_registro_cobros"])
+        self.assertEqual(summary["pagos_pendientes"], 0)
+        status, detail = self.team.call("GET", "/api/gestion/clientes/%d" % self.client_id)
+        self.assertEqual(status, 200, detail)
+        self.assertEqual(detail["inicio"], "")
+        status, saved = self.team.call("PUT", "/api/gestion/clientes/%d" % self.client_id, {
+            "inicio": "2026-11-01", "proximo_contacto": "2026-12-01",
+            "notas": "Revisar dominio registrado", "revision": detail["revision"]})
+        self.assertEqual(status, 200, saved)
+        self.assertEqual(saved["inicio"], "2026-11-01")
+        status, movement = self.team.call("POST", "/api/gestion/clientes/%d/movimientos" % self.client_id, {
+            "revision": saved["revision"], "concepto": "Abono noviembre",
+            "importe_centavos": 1990000, "moneda": "ARS", "estado": "pendiente",
+            "vencimiento": "2026-11-05", "landing_id": self.landing["id"]})
+        self.assertEqual(status, 200, movement)
+        self.assertEqual(movement["movimientos"][-1]["importe_centavos"], 1990000)
+        status, duplicate = self.team.call("POST", "/api/gestion/clientes/%d/movimientos" % self.client_id, {
+            "revision": saved["revision"], "concepto": "Duplicado",
+            "importe_centavos": 100, "moneda": "USD", "estado": "pendiente", "vencimiento": "2026-12-05"})
+        self.assertEqual(status, 409, duplicate)
+        status, refreshed = self.team.call("GET", "/api/gestion/clientes")
+        item = next(c for c in refreshed["clientes"] if c["id"] == self.client_id)
+        self.assertTrue(item["tiene_registro_cobros"])
+        self.assertEqual(item["pagos_pendientes"], 1)
+        self.assertEqual(item["saldos_pendientes"]["ARS"], 1990000)
+        self.assertEqual(item["saldos_pendientes"]["USD"], 0)
+        public = Client(self.base, "10.88.9.88")
+        self.assertEqual(public.call("GET", "/api/gestion/clientes")[0], 401)
+        self.assertEqual(public.call("GET", "/api/gestion/clientes/%d" % self.client_id)[0], 401)
+        self.assertEqual(public.call("POST", "/api/gestion/clientes/%d/movimientos" % self.client_id,
+                                     {"concepto": "No autorizado"})[0], 401)
+
     def test_client_list_does_not_send_portal_passwords(self):
         self.portal_access("lista-portal")
         listado = self.team.call("GET", "/api/clientes")[1]
         self.assertFalse(any(c.get("portal_clave") for c in listado))
-        self.assertTrue(self.team.call("GET", "/api/clientes/%d" % self.client_id)[1].get("portal_clave"))
+        self.assertFalse(self.team.call("GET", "/api/clientes/%d" % self.client_id)[1].get("portal_clave"))
         row = next(c for c in read_js("lanzate-datos", "data/clientes.js") if c["id"] == self.client_id)
-        self.assertTrue(row["portal"]["clave"].startswith("v2:"), "la copia de la contraseña va cifrada con AES-GCM")
+        self.assertNotIn("clave", row["portal"], "no conservar copia recuperable")
 
     def test_client_can_delete_a_lead(self):
         clave = self.portal_access("consultas-portal")
@@ -357,6 +449,79 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 200, out)
         self.assertNotIn(lead_id, sim.STORE.get("lz:c:%d" % self.client_id) or {})
         self.assertEqual(Client(self.base, "10.10.0.3").call("DELETE", "/api/portal/consultas/%s?sitio=%s" % (lead_id, self.slug))[0], 401)
+
+    def test_borrador_revision_aprobacion_publicacion(self):
+        """El borrador nunca actualiza la página pública hasta publicar una versión aprobada."""
+        original = next(l for l in read_js("lanzate-datos", "data/landings.js")
+                        if l["id"] == self.landing["id"])
+        before = sim.repo_file("repositorio-modulos",
+                               "l/%s/%s/index.html" % (self.slug, original["slug"]))
+        body = {"cliente_id": original["cliente_id"], "nombre": original["nombre"],
+                "plan_id": original.get("plan_id") or "express",
+                "html": original["html"], "items": original["items"],
+                "estilo": original.get("estilo") or "",
+                "descripcion": "Descripción de prueba para SEO", "animacion": ""}
+        status, draft = self.team.call("PUT", "/api/landings/%d/borrador" % original["id"], body)
+        self.assertEqual(status, 200, draft)
+        self.assertEqual(draft["borrador_estado"], "borrador")
+        self.assertEqual(original["html"], next(l for l in read_js("lanzate-datos", "data/landings.js")
+                         if l["id"] == original["id"])["html"])
+        self.assertEqual(before, sim.repo_file("repositorio-modulos",
+                         "l/%s/%s/index.html" % (self.slug, original["slug"])))
+        status, out = self.team.call("POST", "/api/landings/%d/publicar" % original["id"],
+                                      {"revision": draft["borrador_revision"]})
+        self.assertEqual(status, 409, out)
+        # No publicar ni cambiar el HTML público si falla la validación de QA.
+        status, out = self.team.call("POST", "/api/landings/%d/revision" % original["id"],
+                                      {"revision": draft["borrador_revision"]})
+        if status == 400:
+            self.assertIn("Corregí", out.get("error", "") or str(out))
+            return
+        self.assertEqual(status, 200, out)
+        self.assertEqual(out["borrador_estado"], "revision")
+        status, out = self.team.call("POST", "/api/landings/%d/aprobar" % original["id"],
+                                      {"revision": draft["borrador_revision"]})
+        self.assertEqual(status, 200, out)
+        self.assertEqual(out["borrador_estado"], "aprobado")
+        status, out = self.team.call("POST", "/api/landings/%d/publicar" % original["id"],
+                                      {"revision": draft["borrador_revision"]})
+        self.assertEqual(status, 200, out)
+        self.assertEqual(out["borrador_estado"], "sin_borrador")
+        self.assertEqual(self.team.call("GET", "/api/landings/%d/borrador" % original["id"])[1]["borrador_estado"],
+                         "sin_borrador")
+
+    def test_borrador_nuevo_no_crea_pagina_publica_y_se_puede_descartar(self):
+        original = self.landing
+        body = {"cliente_id": original["cliente_id"], "nombre": "Borrador QA no publicar",
+                "plan_id": original.get("plan_id") or "express", "html": original["html"],
+                "items": original["items"], "descripcion": "Descripción de control"}
+        status, result = self.team.call("POST", "/api/borradores", body)
+        self.assertEqual(status, 200, result)
+        self.assertFalse(result["publicada"])
+        self.assertEqual(result["borrador_estado"], "borrador")
+        row = next(l for l in read_js("lanzate-datos", "data/landings.js") if l["id"] == result["id"])
+        self.assertEqual(row.get("html"), "")
+        self.assertEqual(self.team.call("GET", "/api/landings/%d" % result["id"])[1]["borrador_estado"],
+                         "borrador")
+        public = "/l/%s/%s/" % (self.slug, row["slug"])
+        self.assertEqual(self.team.call("GET", public, raw=True)[0], 404)
+        status, discard = self.team.call("DELETE", "/api/landings/%d/borrador" % result["id"],
+                                         {"revision": result["borrador_revision"]})
+        self.assertEqual(status, 200, discard)
+        self.assertFalse(any(l["id"] == result["id"] for l in read_js("lanzate-datos", "data/landings.js")))
+
+    def test_borrador_privado_control_de_revision(self):
+        original = self.landing
+        body = {"cliente_id": original["cliente_id"], "nombre": original["nombre"],
+                "plan_id": original.get("plan_id") or "express",
+                "html": original["html"], "items": original["items"]}
+        status, draft = self.team.call("PUT", "/api/landings/%d/borrador" % original["id"], body)
+        self.assertEqual(status, 200, draft)
+        anon = Client(self.base, "10.88.9.1")
+        self.assertEqual(anon.call("GET", "/api/landings/%d/borrador/vista" % original["id"])[0], 401)
+        self.assertEqual(anon.call("GET", "/api/landings/%d/borrador" % original["id"])[0], 401)
+        body["base_revision"] = draft["borrador_revision"] - 1
+        self.assertEqual(self.team.call("PUT", "/api/landings/%d/borrador" % original["id"], body)[0], 409)
 
     def test_publish(self):
         before = read_js("lanzate-datos", "data/landings.js")
@@ -409,6 +574,19 @@ class ApiTest(unittest.TestCase):
         self.assertIsNone(sim.repo_file("repositorio-modulos", "l/%s/%s/index.html" % (self.slug, old_slug)))
         self.assertIsNone(sim.repo_file("lanzate-datos", "versiones/%d.json" % lid))
 
+    def test_publication_rejects_invalid_structure_without_changing_saved_landing(self):
+        row = next(l for l in read_js("lanzate-datos", "data/landings.js") if l["id"] == self.landing["id"])
+        before = sim.repo_file("lanzate-datos", "data/landings.js")
+        for markup in ("<html><body><p>Sin contenido principal</p></body></html>",
+                       "<html><body><main><p>Sin encabezado</p></main></body></html>",
+                       "<html><body><main><h1>Uno</h1><h1>Dos</h1></main></body></html>"):
+            with self.subTest(markup=markup):
+                body = {"cliente_id": row["cliente_id"], "nombre": row["nombre"],
+                        "html": markup, "items": row["items"]}
+                status, out = self.team.call("PUT", "/api/landings/%d" % row["id"], body)
+                self.assertEqual(status, 400, out)
+                self.assertEqual(sim.repo_file("lanzate-datos", "data/landings.js"), before)
+
     def test_sitemap_has_dates_and_business_data_only_for_real_clients(self):
         status, client = self.team.call("POST", "/api/clientes", {
             "nombre": "Negocio Real", "tipo_cliente": "real", "telefono": "+54 11 4555-1234", "email": "hola@negocioreal.com.ar",
@@ -442,22 +620,20 @@ class DataBuildTest(unittest.TestCase):
     def setUp(self):
         sim.reset_redis()
 
-    def test_publish_builds_from_data(self):
+    def test_publish_only_syncs_previously_approved_data(self):
+        """Incluso con LANZATE_ARMADO=datos, publicar global no reescribe ninguna landing."""
         status, session = self.team.call("GET", "/api/sesion")
         self.assertEqual(session["armado"], "datos")
-        status, out = self.team.call("POST", "/api/publicar", {"mensaje": "Armado en el servidor"})
+        before = read_js("lanzate-datos", "data/landings.js")
+        status, out = self.team.call("POST", "/api/publicar", {"mensaje": "Sincronizar aprobadas"})
         self.assertEqual(status, 200, out)
         self.assertTrue(all(r["ok"] for r in out["resultados"]), out)
         armado = next(r for r in out["resultados"] if r["carpeta"] == "Armado desde los datos")
-        self.assertIn("armadas en el servidor", armado["detalle"])
-        landing = next(l for l in read_js("lanzate-datos", "data/landings.js") if l["id"] == self.landing["id"])
-        self.assertTrue(any("campos" in it for it in landing["items"]), "se guardó por nombre")
-        self.assertNotRegex(landing["html"], r"data-lz-(campo|foto|enlace)=")
-        # Publicar otra vez no cambia nada: lo guardado ya es lo que arma el servidor.
-        status, out = self.team.call("POST", "/api/publicar", {"mensaje": "Otra vez"})
-        armado = next(r for r in out["resultados"] if r["carpeta"] == "Armado desde los datos")
-        self.assertIn("(0 con cambios)", armado["detalle"], armado)
-        # Sin la firma, la función de armado no responde.
+        self.assertIn("dan igual", armado["detalle"])
+        after = read_js("lanzate-datos", "data/landings.js")
+        self.assertEqual([row.get("html") for row in before], [row.get("html") for row in after])
+        self.assertEqual([row.get("items") for row in before], [row.get("items") for row in after])
+        # La función de armado mantiene su firma obligatoria.
         request = urllib.request.Request(armado_url() + "/api/armar", data=b'{"pedidos": []}', method="POST")
         with self.assertRaises(urllib.error.HTTPError) as error:
             urllib.request.urlopen(request, timeout=10)

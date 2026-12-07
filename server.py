@@ -17,6 +17,9 @@ Uso:
 
 import base64
 import datetime
+import draft_workflow
+import brand_manual
+import client_management
 import secrets
 import hashlib
 import hmac
@@ -74,10 +77,20 @@ IMG_TOKEN = re.compile(r"lzimg:(\d+):(\d+)")
 ABS_REF = re.compile(r"""(?<=["'(\s,=])/(?=(?:maquetas|assets|l|privacidad|terminos)(?:/|["'?#\s)]))|(?<=&quot;)/(?=(?:maquetas|assets|l)/)""")
 
 ROUTES = [
+    (re.compile(r"^/api/gestion/clientes$"), "gestion-clientes"),
+    (re.compile(r"^/api/gestion/clientes/(\d+)$"), "gestion-cliente"),
+    (re.compile(r"^/api/gestion/clientes/(\d+)/movimientos$"), "gestion-movimientos"),
     (re.compile(r"^/api/clientes$"), "clientes"),
     (re.compile(r"^/api/clientes/(\d+)/plan$"), "plan"),
     (re.compile(r"^/api/clientes/(\d+)/pedidos$"), "pedidos"),
     (re.compile(r"^/api/clientes/(\d+)$"), "cliente"),
+    (re.compile(r"^/api/borradores$"), "borradores"),
+    (re.compile(r"^/api/landings/(\d+)/borrador/vista$"), "borrador-vista"),
+    (re.compile(r"^/api/landings/(\d+)/borrador$"), "borrador"),
+    (re.compile(r"^/api/landings/(\d+)/qa$"), "qa-borrador"),
+    (re.compile(r"^/api/landings/(\d+)/revision$"), "revision"),
+    (re.compile(r"^/api/landings/(\d+)/aprobar$"), "aprobar"),
+    (re.compile(r"^/api/landings/(\d+)/publicar$"), "publicar-landing"),
     (re.compile(r"^/api/landings$"), "landings"),
     (re.compile(r"^/api/landings/(\d+)$"), "landing"),
     (re.compile(r"^/api/landings/(\d+)/duplicate$"), "duplicate"),
@@ -121,7 +134,7 @@ PANEL_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.
              "media-src 'self' data: blob: https:; frame-src 'self' https://www.google.com https://maps.google.com "
              "https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self'; "
              "worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
-PANEL_PAGES = {"/maquetas/%s.html" % name for name in ("constructor", "landings", "clientes", "cliente", "reglas")}
+PANEL_PAGES = {"/maquetas/%s.html" % name for name in ("constructor", "landings", "clientes", "cliente", "gestion-clientes", "reglas")}
 COOKIE = "lz_sesion"
 SESSION_DAYS = 7
 
@@ -653,6 +666,8 @@ def check_private_repo():
                                 "(GITHUB_TOKEN en Vercel) tenga permiso sobre él." % REPOS["datos"])
         if not info.get("private"):
             raise ApiError(500, "El repo %s tiene que ser privado: ahí están los datos de los clientes." % REPOS["datos"])
+    elif ON_VERCEL:
+        raise ApiError(503, "Falta GITHUB_TOKEN en este entorno de Vercel. Configurá las credenciales aisladas de Preview; no uses el token de producción.")
     elif not FILES.has("datos"):
         raise ApiError(500, "Falta la carpeta Lanzate_datos al lado de Lanzate_modulos (el repo privado).")
     _private_ok.append(True)
@@ -814,7 +829,7 @@ def valid_session(value):
 
 # --- Acceso de cada cliente a su portal ----------------------------------------------
 # El repo es público: la contraseña se guarda como hash con un secreto que no está en el repo (LANZATE_SECRETO),
-# y una copia cifrada con ese mismo secreto para que el equipo la pueda ver y reenviar.
+# No se conserva una copia recuperable de las nuevas contraseñas.
 
 def portal_secret():
     return hmac.new(session_secret(), b"portal", hashlib.sha256).digest()
@@ -835,56 +850,13 @@ def check_portal_password(stored, password):
     return len(password) <= 128 and hmac.compare_digest(hash_portal_password(password, salt), stored)
 
 
-# La contraseña del portal se guarda cifrada con LANZATE_SECRETO para que el equipo la pueda ver y reenviar.
-def _keystream(key, nonce, size):
-    out, counter = b"", 0
-    while len(out) < size:
-        out += hashlib.sha256(key + nonce + counter.to_bytes(4, "big")).digest()
-        counter += 1
-    return out[:size]
-
-
-def _password_key():
-    return hmac.new(portal_secret(), b"ver", hashlib.sha256).digest()
-
-
-def seal_password(password):
-    """Copia cifrada (AES-GCM) de la contraseña del portal, para que el equipo la pueda ver y reenviar."""
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    nonce = secrets.token_bytes(12)
-    sealed = AESGCM(_password_key()).encrypt(nonce, password.encode("utf-8"), b"lanzate-portal")
-    return "v2:" + base64.urlsafe_b64encode(nonce + sealed).decode()
-
-
-def open_password(stored):
-    stored = stored or ""
-    try:
-        if stored.startswith("v2:"):
-            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-            from cryptography.exceptions import InvalidTag
-            raw = base64.urlsafe_b64decode(stored[3:].encode())
-            try:
-                return AESGCM(_password_key()).decrypt(raw[:12], raw[12:], b"lanzate-portal").decode("utf-8")
-            except InvalidTag:
-                return ""
-        # Formato anterior: se sigue pudiendo leer; al poner una contraseña nueva queda en el formato nuevo.
-        raw = base64.urlsafe_b64decode(stored.encode())
-        nonce, tag, sealed = raw[:16], raw[16:32], raw[32:]
-        key = _password_key()
-        if not sealed or not hmac.compare_digest(tag, hmac.new(key, nonce + sealed, hashlib.sha256).digest()[:16]):
-            return ""
-        return bytes(a ^ b for a, b in zip(sealed, _keystream(key, nonce, len(sealed)))).decode("utf-8")
-    except (ValueError, UnicodeDecodeError):
-        return ""
-
-
 def set_portal_access(client_id, data):
     usuario = re.sub(r"\s+", "", str(data.get("usuario") or "")).lower()
     if not re.fullmatch(r"[a-z0-9._@-]{3,60}", usuario):
         raise ApiError(400, "El usuario usa letras, números, punto, guion o arroba, de 3 a 60 caracteres.")
     clave = str(data.get("clave") or "").strip()
     if not clave:
-        clave = "-".join(secrets.choice(PASSWORD_WORDS) for _ in range(3)) + str(secrets.randbelow(90) + 10)
+        clave = secrets.token_urlsafe(18)
     elif not 8 <= len(clave) <= 128:
         raise ApiError(400, "La contraseña tiene que tener entre 8 y 128 caracteres.")
     with store("clientes") as db:
@@ -892,7 +864,7 @@ def set_portal_access(client_id, data):
         if any(c["id"] != client_id and (c.get("portal") or {}).get("usuario") == usuario for c in db["clientes"]):
             raise ApiError(409, "Ese usuario ya lo tiene otro cliente. Elegí otro.")
         version = (row.get("portal") or {}).get("version", 0) + 1
-        row["portal"] = {"usuario": usuario, "hash": hash_portal_password(clave), "clave": seal_password(clave),
+        row["portal"] = {"usuario": usuario, "hash": hash_portal_password(clave),
                          "version": version, "pidio_clave": 0}
     result = get_client(client_id)
     result["clave_nueva"] = clave
@@ -907,8 +879,6 @@ def clear_password_request(client_id):
     return get_client(client_id)
 
 
-PASSWORD_WORDS = ("sol", "mar", "luna", "rio", "pino", "faro", "nube", "lima", "roble", "trigo", "vela", "cielo",
-                  "brisa", "coral", "menta", "arena", "selva", "norte", "lago", "olivo")
 
 
 def portal_token(client_id, version):
@@ -967,7 +937,7 @@ def request_password(usuario, sitio=""):
                 if now_ms() - (access.get("pidio_clave") or 0) > 10 * 60000:
                     access["pidio_clave"] = now_ms()
                 break
-    return {"ok": True, "mensaje": "Listo. Le avisamos al equipo de Lanzate: te mandamos tu contraseña por WhatsApp o mail, "
+    return {"ok": True, "mensaje": "Listo. Le avisamos al equipo de Lanzate: te contactamos para restablecer tu contraseña por WhatsApp o mail, "
                                   "en general el mismo día hábil."}
 
 
@@ -998,8 +968,7 @@ def portal_home(client):
         "logo": logo_ref(client), "colores": [client.get("color_primario"), client.get("color_secundario")],
         "contacto": {k: client.get(k) or "" for k in ("contacto", "email", "telefono", "direccion", "horario", "sitio",
                                                      "instagram", "facebook", "linkedin")},
-        "medicion": {"incluida": bool(tracking), "ga4": client.get("ga4") or "", "gtm": client.get("gtm") or "",
-                     "meta_pixel": bool(client.get("meta_pixel"))},
+        "medicion": {"incluida": True, "ga4": "", "gtm": "", "meta_pixel": False},
         "plan": status, "plan_vence": client.get("plan_vence") or "",
         "plan_detalle": {k: plan.get(k) for k in ("nombre", "para", "mensual", "incluye", "secciones", "cambiosPorMes",
                                                   "enviosIlimitados", "cambiosAsistidos", "turnos", "medicion")} if plan else None,
@@ -1007,7 +976,7 @@ def portal_home(client):
                       "editor": "/portal/%s/editar/?l=%s" % (client["slug"], quote(l["slug"])),
                       "portada": (origin + l["portada"]) if l.get("portada") else "",
                       "actualizado": l["actualizado"],
-                      "plan": plan_status(client, l)} for l in sorted(landings, key=lambda l: -l["actualizado"])],
+                      "plan": plan_status(client, l), "medicion": advanced_tracking(l, client)} for l in sorted(landings, key=lambda l: -l["actualizado"])],
         "pedidos": requests,
         "estadisticas": client_stats(client),
         "consultas": client_leads(client["id"])[:200] if RECORD.available() else [],
@@ -1027,13 +996,14 @@ def change_portal_password(client_id, data):
         if not check_portal_password(access.get("hash"), actual):
             time.sleep(1)
             raise ApiError(400, "La contraseña actual no es correcta.")
-        access.update(hash=hash_portal_password(nueva), clave=seal_password(nueva), version=access.get("version", 0) + 1)
+        access.update(hash=hash_portal_password(nueva), version=access.get("version", 0) + 1)
+        access.pop("clave", None)
         return access["version"]
 
 
 def portal_data_js(client):
     """Los datos que usa el editor del cliente: solo los suyos y sin datos de acceso."""
-    safe = {k: v for k, v in client.items() if k not in ("portal", "notas")}
+    safe = {k: v for k, v in client.items() if k not in ("portal", "notas", "marca")}
     landings = [l for l in read_data("landings", []) if l["cliente_id"] == client["id"] and l.get("html")]
     landings = [{k: l[k] for k in ("id", "cliente_id", "slug", "actualizado")}
                 | {"nombre": landing_public_name(l["nombre"], len(landings)), "html": True,
@@ -1279,7 +1249,7 @@ def site_plans():
         # "Adicional" significa cotizable, NO incluido en el plan.
         item["turnos"] = features.get("Gestión de turnos a medida") is True
         # La web ofrece analítica básica en Express/Negocio y ampliada en Pro.
-        item["medicion"] = features.get("Analítica") not in (None, False, "No")
+        item["medicion"] = item.get("id") == "pro"
         out.append(item)
     return {"planes": out, "whatsapp": site.get("whatsapp") or "", "email": site.get("email") or ""}
 
@@ -1427,9 +1397,9 @@ def trim_requests(requests, keep=80):
 
 
 def content_sections(items):
-    """Secciones que cuenta el plan: todo menos la navegación, el footer y el botón de WhatsApp."""
+    """Secciones que cuenta el plan: todo menos navegación, footer, WhatsApp y ubicación."""
     groups = [str(it.get("id") or "").rsplit("-", 1)[0] for it in items if isinstance(it, dict)]
-    return [g for g in groups if g not in ("navegacion", "footer", "whatsapp")]
+    return [g for g in groups if g not in ("navegacion", "footer", "whatsapp", "donde-nos-encontramos")]
 
 
 def plan_errors(client, items, existing_items=None, landing=None):
@@ -1831,8 +1801,8 @@ def client_dict(row, count=None, with_password=True):
     data = {k: v for k, v in row.items() if k != "portal"}
     access = row.get("portal") or {}
     data["portal_usuario"] = access.get("usuario") or ""
-    # La contraseña solo viaja en la ficha de un cliente, nunca en el listado de todos.
-    data["portal_clave"] = open_password(access.get("clave")) if access and with_password else ""
+    # Compatibilidad con el frontend: nunca devolver contraseñas almacenadas.
+    data["portal_clave"] = ""
     data["pidio_clave"] = access.get("pidio_clave") or 0
     data["tipo_cliente"] = client_type(row)
     data["logo_url"] = logo_ref(row)
@@ -1896,7 +1866,7 @@ def clean_client(data, previous=None):
     if values["estado"] not in ESTADOS:
         values["estado"] = "activo"
     for field, (pattern, hint) in TRACKING.items():
-        value = re.sub(r"\s+", "", values[field]).upper()
+        value = str(previous.get(field) or "")
         if value and not pattern.match(value):
             raise ApiError(400, "Revisá la medición: " + hint)
         values[field] = value
@@ -2039,6 +2009,7 @@ def create_client(data):
         values["logo"] = write_logo(values["slug"], data["logo_data"]) if data.get("logo_data") else ""
         values["plan"] = values["plan_vence"] = ""
         values["creado"] = values["actualizado"] = now_ms()
+        brand_manual.persist(sys.modules[__name__], values, data)
         db["clientes"].append(values)
     return client_dict(values, 0)
 
@@ -2053,8 +2024,11 @@ def update_client(client_id, data):
             remove_logo(row["slug"])
             values["logo"] = ""
         values["actualizado"] = now_ms()
+        brand_manual.persist(sys.modules[__name__], row, data)
         row.update(values)
-    render_client_landings(client_id)
+    # A brand change is saved to the client, not automatically republished.
+    if "marca" not in data and "manual_archivo" not in data:
+        render_client_landings(client_id)
     return get_client(client_id)
 
 
@@ -2067,11 +2041,44 @@ def delete_client(client_id):
                            % (row["nombre"], count, "" if count == 1 else "s"))
         db["clientes"].remove(row)
     FILES.delete("modulos", "l/" + row["slug"])
+    FILES.delete("datos", client_management.path(client_id))
+    FILES.delete("datos", "marca/%s" % client_id)
     FILES.delete("datos", "pedidos/" + row["slug"])  # las fotos de sus pedidos también se borran
     return row["nombre"]
 
 
 # --- Landings ----------------------------------------------------------------
+
+def advanced_tracking(row, client):
+    """Solo Pro; los códigos históricos requieren asignación explícita por landing."""
+    plan = landing_plan(row, client)
+    enabled = bool(plan and plan.get("id") == "pro")
+    saved = row.get("medicion") or {}
+    return {"incluida": enabled, **{key: (saved.get(key) or "") if enabled else "" for key in TRACKING}}
+
+
+def update_landing_tracking(landing_id, data):
+    if not isinstance(data, dict) or set(data) != set(TRACKING):
+        raise ApiError(400, "Configuración de medición inválida")
+    values = {}
+    for key, (pattern, hint) in TRACKING.items():
+        value = re.sub(r"\s+", "", str(data.get(key) or "")).upper()
+        if value and not pattern.fullmatch(value):
+            raise ApiError(400, "Revisá la medición: " + hint)
+        values[key] = value
+    if values["ga4"] and values["gtm"]:
+        raise ApiError(400, "Elegí GA4 directo o Tag Manager para evitar duplicar mediciones.")
+    with store("clientes", "landings") as db:
+        row = find_landing(db, landing_id)
+        client = find_client(db, row["cliente_id"])
+        if not advanced_tracking(row, client)["incluida"]:
+            raise ApiError(403, "La medición avanzada está incluida únicamente en Pro.")
+        row["medicion"] = values
+        row["actualizado"] = max(now_ms(), row["actualizado"] + 1)
+    if row.get("html"):
+        render_landing(row, client)
+    return landing_dict(row, client)
+
 
 def landing_dict(row, client, summary=False):
     url = "/l/%s/%s/" % (client["slug"], row["slug"])
@@ -2093,12 +2100,15 @@ def landing_dict(row, client, summary=False):
         "path": url.lstrip("/"),
         "editor": editor_url(client, row),
         "disponible": bool(row.get("html")),
+        "borrador_estado": row.get("borrador_estado") or "sin_borrador",
+        "borrador_modulos": row.get("borrador_modulos") or 0,
     }
     data["aviso_plan"] = "; ".join(plan_errors(client, row.get("items") or [], landing=row))
     plan = landing_plan(row, client)
     data["plan_id"] = row.get("plan_id") or client.get("plan") or ""
     data["plan_nombre"] = plan.get("nombre") if plan else ""
     data["plan_individual"] = bool(row.get("plan_id"))
+    data["medicion"] = advanced_tracking(row, client)
     data["secciones_contenido"] = len(content_sections(row.get("items") or []))
     data["secciones_incluidas"] = (plan.get("secciones") or 0) if plan else 0
     data["secciones_adicionales"] = max(0, data["secciones_contenido"] - data["secciones_incluidas"]) if plan else 0
@@ -2222,10 +2232,11 @@ def image_metadata_errors(html, rules):
     if not (rules.get("general") or {}).get("bloquear"):
         return []
     document = html_dom.document_fromstring(html)
-    count = len(document.xpath("//img[normalize-space(@src) and not(normalize-space(@alt))]"))
+    # alt="" es correcto para imágenes decorativas; las informativas necesitan un texto descriptivo.
+    count = len(document.xpath("//img[normalize-space(@src) and not(@alt)]"))
     errors = []
     if count:
-        errors.append(f"{count} imagen(es) sin texto alternativo. Describí qué se ve en la foto o transcribí su texto (podés usar «Describir con IA»).")
+        errors.append(f"{count} imagen(es) sin atributo alt. Agregá una descripción útil, o alt vacío si son puramente decorativas.")
     heavy = 0
     total = 0
     for src in document.xpath("//img/@src"):
@@ -2346,11 +2357,11 @@ def save_landing(data, landing_id=None, origen="constructor"):
         # Los límites del plan son comerciales; las secciones extra necesitan revisión,
         # no se rechaza automáticamente un borrador por su cantidad.
         html = publish_html(html, items, logo_ref(client))
-        if (rules.get("general") or {}).get("bloquear"):
-            final_markup = accessible_landing(html, nombre, client.get("color_primario"), client)
-            errors = published_structure_errors(final_markup)
-            if errors:
-                raise ApiError(400, "No se puede publicar: " + "; ".join(errors) + ".")
+        # La estructura mínima del HTML publicado es obligatoria, incluso si se desactivan las reglas configurables.
+        final_markup = accessible_landing(html, nombre, client.get("color_primario"), client)
+        errors = published_structure_errors(final_markup)
+        if errors:
+            raise ApiError(400, "No se puede publicar: " + "; ".join(errors) + ".")
         if client_type(client) == "real":
             placeholder = DEMO_PLACEHOLDERS.search(unescape(html))
             if placeholder:
@@ -2359,7 +2370,8 @@ def save_landing(data, landing_id=None, origen="constructor"):
         values = {"cliente_id": client_id, "nombre": nombre, "slug": slug, "items": items, "estilo": estilo,
                   "ignorados": ignorados, "descripcion": descripcion, "animacion": animacion, "html": html,
                   "portada": cover_of(html), "actualizado": stamp, "origen": origen,
-                  "plan_id": plan_id, "plan_condiciones": plan_snapshot}
+                  "plan_id": plan_id, "plan_condiciones": plan_snapshot,
+                  "borrador_estado": "sin_borrador", "borrador_modulos": 0}
         if "ejemplo" in data:
             values["ejemplo"] = bool(data.get("ejemplo"))
         previous_path = None
@@ -2420,6 +2432,7 @@ def delete_landing(landing_id):
     for old in row.get("rutas_anteriores") or []:
         FILES.delete("modulos", "l/" + old)
     FILES.delete("datos", versions_path(row["id"]))
+    FILES.delete("datos", draft_workflow.path(row["id"]))
     write_site_files()
     return row["nombre"]
 
@@ -2461,12 +2474,12 @@ def landing_page(row, client):
     origin = read_config()["urlPublica"]
     path = "/l/%s/%s/" % (client["slug"], row["slug"])
     plan = landing_plan(row, client)
-    tracking = not plan or plan.get("medicion")
+    tracking = advanced_tracking(row, client)
     meta = dict(row, cliente=client["nombre"], cliente_id=client["id"], cliente_actualizado=client.get("actualizado") or 0,
                 logo=client.get("logo"), direccion=client.get("direccion") or "", telefono=client.get("telefono") or "",
                 email=client.get("email") or "", tipo_cliente=client.get("tipo_cliente"),
-                ga4=(client.get("ga4") or "") if tracking else "", gtm=(client.get("gtm") or "") if tracking else "",
-                meta_pixel=(client.get("meta_pixel") or "") if tracking else "",
+                ga4=tracking["ga4"], gtm=tracking["gtm"],
+                meta_pixel=tracking["meta_pixel"],
                 slug_cliente=client["slug"], titulo=seo_title(row, client),
                 redes=[client.get(k) or "" for k in ("instagram", "facebook", "linkedin", "sitio")],
                 rubro=client.get("rubro") or "")
@@ -2827,7 +2840,9 @@ def publish(data):
     message = " ".join(str(data.get("mensaje") or "").split())[:200] or "Actualiza landings desde el panel"
     sync_plans()
     try:
-        armado = [armado_result(rebuild_from_data())]
+        # Publicar global solo vuelve a desplegar versiones ya aprobadas.
+        # No reconstruye ni guarda módulos pendientes de revisión.
+        armado = [armado_result(rebuild_from_data(apply=False))]
     except ArmadoError as error:
         datos = armado_mode() == "datos"
         armado = [{"carpeta": "Armado desde los datos", "ok": not datos,
@@ -2913,8 +2928,8 @@ def published_structure_errors(markup):
     main = doc.xpath("//main")
     if len(main) != 1 or len(main[0].xpath(".//h1")) != 1:
         return ["la página final necesita un contenido principal y un encabezado H1"]
-    if doc.xpath("//img[not(normalize-space(@alt))]"):
-        return ["hay imágenes sin descripción alternativa"]
+    if doc.xpath("//img[not(@alt)]"):
+        return ["hay imágenes sin atributo alt (usá alt vacío solo si son decorativas)"]
     return []
 
 
@@ -3982,6 +3997,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
 
     def send_json(self, status, payload):
+        # Session-dependent API responses (including 401) must never be reused by a browser or CDN.
+        if not any(name.lower() == "cache-control" for name, _ in self.extra_headers):
+            self.extra_headers = tuple(self.extra_headers) + (("Cache-Control", "no-store"),)
         self.send_body(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
     def read_json(self):
@@ -4070,6 +4088,12 @@ class Handler(SimpleHTTPRequestHandler):
 
     def handle_route(self, method, name, ident, query):
         """Atiende el pedido y guarda. Devuelve None si ya respondió."""
+        # Vercel Preview comparte normalmente tokens y repositorios con producción.
+        # Hasta configurar un sandbox aislado, la vista previa es solo lectura.
+        if (ON_VERCEL and os.environ.get("VERCEL_ENV") == "preview" and
+                os.environ.get("LANZATE_PREVIEW_SANDBOX") != "1" and method != "GET" and
+                name not in ("login", "logout", "portal-login", "portal-logout")):
+            raise ApiError(403, "Preview es de solo lectura para proteger las landings reales. Probá en local o configurá repositorios de pruebas aislados.")
         if name in CROSS_SITE_ROUTES:
             self.extra_headers = (("Access-Control-Allow-Origin", "*"),)
         elif method != "GET" and not self.same_origin():
@@ -4084,6 +4108,14 @@ class Handler(SimpleHTTPRequestHandler):
             if not client:
                 raise ApiError(401, "Ingresá a tu portal.")
             self.send_body(200, portal_data_js(client).encode("utf-8"), "text/javascript; charset=utf-8")
+            return None
+        if name == "borrador-vista" and method == "GET":
+            import sys
+            html = draft_workflow.preview(sys.modules[__name__], ident)
+            self.extra_headers = tuple(self.extra_headers) + (("Content-Security-Policy", PANEL_CSP),
+                                                               ("Cache-Control", "no-store"),
+                                                               ("X-Robots-Tag", "noindex"))
+            self.send_body(200, preview_html(html), "text/html; charset=utf-8")
             return None
         if name == "pedido-vista" and method == "GET":
             # Solo el equipo autenticado puede ver ambos estados del pedido.
@@ -4199,6 +4231,15 @@ class Handler(SimpleHTTPRequestHandler):
                 return remove_change_request(ident, int_value((query.get("fecha") or ["0"])[0], None, "La fecha del pedido no es válida."))
         if name == "publicar" and method == "POST":
             return publish(self.read_json())
+        if name == "gestion-clientes" and method == "GET":
+            return client_management.dashboard(sys.modules[__name__])
+        if name == "gestion-cliente":
+            if method == "GET":
+                return client_management.get(sys.modules[__name__], ident)
+            if method == "PUT":
+                return client_management.save_settings(sys.modules[__name__], ident, self.read_json())
+        if name == "gestion-movimientos" and method == "POST":
+            return client_management.movement(sys.modules[__name__], ident, self.read_json())
         if name == "clientes":
             if method == "GET":
                 return list_clients()
@@ -4212,6 +4253,20 @@ class Handler(SimpleHTTPRequestHandler):
             if method == "DELETE":
                 delete_client(ident)
                 return {"ok": True}
+        if name == "borradores" and method == "POST":
+            return draft_workflow.save(sys.modules[__name__], self.read_json())
+        if name == "qa-borrador" and method == "GET":
+            return draft_workflow.qa_summary(sys.modules[__name__], ident)
+        if name == "borrador":
+            if method == "GET":
+                return draft_workflow.project(sys.modules[__name__], ident)
+            if method == "PUT":
+                return draft_workflow.save(sys.modules[__name__], self.read_json(), ident)
+            if method == "DELETE":
+                return draft_workflow.discard(sys.modules[__name__], ident, self.read_json())
+        if name in ("revision", "aprobar", "publicar-landing") and method == "POST":
+            return draft_workflow.move(sys.modules[__name__], ident,
+                                      "publicar" if name == "publicar-landing" else name, self.read_json())
         if name == "landings":
             if method == "GET":
                 client = (query.get("cliente") or [""])[0]
@@ -4220,11 +4275,18 @@ class Handler(SimpleHTTPRequestHandler):
                 return save_landing(self.read_json())
         if name == "landing":
             if method == "GET":
-                return get_landing(ident)
+                # Rearmado/portal leen solo la versión publicada, nunca el borrador privado.
+                if (query.get("modo") or [""])[0] == "sitio" or (query.get("rearmar") or [""])[0] == "1":
+                    return get_landing(ident)
+                return draft_workflow.project(sys.modules[__name__], ident)
             if method == "PUT":
                 data = self.read_json()
+                if set(data) == {"medicion"}:
+                    return update_landing_tracking(ident, data["medicion"])
                 if set(data) == {"ejemplo"}:
                     return set_landing_example(ident, data["ejemplo"])
+                if draft_workflow.read(sys.modules[__name__], ident):
+                    raise ApiError(409, "Hay un borrador pendiente. Usá Revisar, Aprobar y Publicar para no sobrescribirlo.")
                 return save_landing(data, ident)
             if method == "DELETE":
                 delete_landing(ident)
@@ -4246,6 +4308,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return save_ia_settings(self.read_json())
             if method == "POST":
                 data = self.read_json()
+                if data.get("tarea") == "manual_marca":
+                    return brand_manual.analyze(sys.modules[__name__], data)
                 if data.get("tarea") == "identidad_referencias":
                     return ia_identidad_referencias(data)
                 if data.get("tarea") == "modulos":

@@ -93,7 +93,15 @@
     .site-shot { aspect-ratio: 16 / 9; background: var(--brand-soft) center / cover no-repeat; }
     .site-body { padding: 16px; display: grid; gap: 12px; flex: 1; align-content: space-between; }
     .site-body strong { font-size: 17px; }
-    .site-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .site-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+    .site-actions .btn { min-width: 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; text-align: center; }
+    .site-actions .btn i { flex-shrink: 0; }
+    .content, .card, .grid > *, .rows > div, .rows dd, form, textarea { min-width: 0; }
+    .rows > div { grid-template-columns: minmax(0, 140px) minmax(0, 1fr); }
+    @media (max-width: 400px) {
+      .rows > div { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+      .site-actions .btn { display: block; width: 100%; padding-block: 10px; }
+    }
 
     .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
     .badge.pendiente { background: #fff4d6; color: #7a5300; }
@@ -194,10 +202,10 @@
       </form>
       <button class="link" type="button" data-forgot-open>Me olvidé la contraseña</button>
       <form data-forgot-form hidden>
-        <p>Escribí tu usuario y le avisamos al equipo de Lanzate. Te mandamos tu contraseña por WhatsApp o mail, en general el mismo día hábil.</p>
+        <p>Escribí tu usuario y le avisamos al equipo de Lanzate. Te contactamos para restablecer tu contraseña por WhatsApp o mail, en general el mismo día hábil.</p>
         <label for="usuario-olvido">Usuario</label>
         <input id="usuario-olvido" type="text" name="usuario" autocomplete="username" autocapitalize="none" required>
-        <button class="btn btn-main" type="submit">Pedir mi contraseña</button>
+        <button class="btn btn-main" type="submit">Solicitar restablecimiento</button>
       </form>
       <p role="status" data-login-msg></p>
     </section>
@@ -272,15 +280,17 @@
       }
       $("#usuario").focus();
     }
+    var initialLoad = Promise.resolve();
     $("[data-login-form]").addEventListener("submit", function (e) {
       e.preventDefault();
       var btn = e.target.querySelector("button");
       btn.disabled = true;
       say(msg, "");
-      api("POST", "/api/portal/login", { usuario: e.target.elements.usuario.value, clave: e.target.elements.clave.value, sitio: SITIO })
+      var credentials = { usuario: e.target.elements.usuario.value, clave: e.target.elements.clave.value, sitio: SITIO };
+      initialLoad.then(function () { return api("POST", "/api/portal/login", credentials); })
         .then(function (d) {
           if (!SITIO || SITIO !== d.sitio) { location.href = "/portal/" + d.sitio + "/" + location.search; return; }
-          return load();
+          return load(true);
         })
         .catch(function (err) { say(msg, err.message, "warn"); })
         .then(function () { btn.disabled = false; });
@@ -302,9 +312,18 @@
     });
 
     /* ---------- Datos ---------- */
-    function load() {
+    function load(afterLogin) {
       if (!SITIO) { showLogin(); return Promise.resolve(); }
-      return api("GET", "/api/portal/inicio").then(function (d) {
+      // A browser may not have committed the Set-Cookie from login on its first GET.
+      // Retry only a read, only after successful login, and only for a bounded interval.
+      function readInicio(attempt) {
+        return api("GET", "/api/portal/inicio").catch(function (err) {
+          if (afterLogin !== true || err.status !== 401 || attempt >= 4) throw err;
+          return new Promise(function (resolve) { setTimeout(resolve, 150 * Math.pow(2, attempt)); })
+            .then(function () { return readInicio(attempt + 1); });
+        });
+      }
+      return readInicio(0).then(function (d) {
         var volver = new URLSearchParams(location.search).get("volver") || "";
         if (new RegExp("^/portal/" + SITIO + "/editar/\\?l=[\\w%.-]+$").test(volver)) { location.replace(volver); return; }
         DATA = d;
@@ -340,7 +359,13 @@
       var view = $("[data-view]");
       view.innerHTML = VIEWS[tab]();
       if (BIND[tab]) BIND[tab](view);
-      view.focus({ preventScroll: true });
+      var heading = view.querySelector("h1");
+      if (heading) {
+        heading.setAttribute("tabindex", "-1");
+        heading.focus({ preventScroll: true });
+      } else {
+        view.focus({ preventScroll: true });
+      }
       window.scrollTo(0, 0);
     }
     window.addEventListener("hashchange", route);
@@ -398,7 +423,7 @@
         (phone ? '<a class="btn btn-sm" href="https://wa.me/' + esc(phone) + '" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> Responder por WhatsApp</a>' : "") +
         (mail ? '<a class="btn btn-sm" href="mailto:' + esc(mail) + '"><i class="bi bi-envelope" aria-hidden="true"></i> Responder por mail</a>' : "") +
         '<button class="btn btn-sm" type="button" data-lead="' + esc(c.id) + '" data-to="' + (c.estado === "nueva" ? "atendida" : "nueva") + '">' + (c.estado === "nueva" ? '<i class="bi bi-check2" aria-hidden="true"></i> Marcar como atendida' : "Marcar como nueva") + "</button>" +
-        '<button class="btn btn-sm" type="button" data-lead-borrar="' + esc(c.id) + '"><i class="bi bi-trash" aria-hidden="true"></i> Eliminar</button></div></li>";
+        '<button class="btn btn-sm" type="button" data-lead-borrar="' + esc(c.id) + '"><i class="bi bi-trash" aria-hidden="true"></i> Eliminar</button></div></li>';
     }
 
     /* ---------- Vistas ---------- */
@@ -599,7 +624,7 @@
       }
     };
 
-    load();
+    initialLoad = load();
   })();
   </script>
 </body>

@@ -75,6 +75,17 @@
   var createLabel = $("[data-lb-create-label]");
   var createIcon = $("[data-lb-create-icon]");
   var createBtn = $("[data-lb-create]");
+  var workflowEl = $("[data-lb-workflow]");
+  var workflowState = $("[data-lb-workflow-state]");
+  var draftPreviewBtn = $("[data-lb-draft-preview]");
+  var publishedPreviewBtn = $("[data-lb-published-preview]");
+  var qaReviewBtn = $("[data-lb-qa-review]");
+  var discardBtn = $("[data-lb-discard]");
+  var workflowReport = $("[data-lb-workflow-report]");
+  var compareDialog = $("[data-lb-compare]");
+  var reviewBtn = $("[data-lb-review]");
+  var approveBtn = $("[data-lb-approve]");
+  var publishOneBtn = $("[data-lb-publish-one]");
   var newBtn = $("[data-lb-new]");
   var chip = $("[data-lb-chip]");
   var statusEl = $("[data-lb-status]");
@@ -1123,7 +1134,7 @@
       .concat(choice.sections.map(function (section) { return section.m; }), "footer-" + choice.footer);
   }
 
-  function categoryTemplateItems(choice) {
+  function categoryTemplateItems(choice, client) {
     var ids = templateIds(choice);
     if (ids.some(function (id) { return !byId[id]; })) return null;
     var anchor = function (id) { return "#" + slugify(byId[id].group); };
@@ -1186,10 +1197,11 @@
       el.replaceChildren(text.slice(0, at), brand, text.slice(at + "Marca Ejemplo".length));
     });
 
-    var accent = templateStyle(choice).accent;
+    var accent = normalizeHex(client && client.color_primario) || templateStyle(choice).accent;
     var tint = "#" + accent.slice(1).match(/../g).map(function (part) {
       return Math.round(255 * 0.91 + parseInt(part, 16) * 0.09).toString(16);
     }).join("");
+    if (client && normalizeHex(client.color_secundario)) tint = normalizeHex(client.color_secundario) || tint;
     var tinted = choice.tint || "par";
     var content = choice.sections.map(function (section, index) {
       var item = templateModule(section, ctx);
@@ -1249,6 +1261,33 @@
     };
   }
 
+
+  function inheritClientBrand(client, fallback) {
+    if (!client) return fallback;
+    var brand = client.marca || {};
+    var primary = normalizeHex(client.color_primario) || fallback.marca || fallback.acento;
+    var background = normalizeHex(brand.fondo) || "#ffffff";
+    var mood = contrastRatio("#ffffff", background) >= 7 ? "oscuro" : "claro";
+    var colors = deriveColors(primary, mood);
+    var accent = normalizeHex(brand.acento) || primary;
+    colors.acento = reachContrast(accent, "#ffffff", 4.6);
+    colors.titulos = reachContrast(primary, background, 7);
+    colors.parrafos = reachContrast(mix(primary, mood === "oscuro" ? "#ffffff" : "#444444", 0.35), background, 7);
+    colors.etiquetas = reachContrast(primary, background, 5.5);
+    colors.iconos = reachContrast(accent, background, 4.5);
+    colors.tipografia = fallback.tipografia || "moderna";
+    if (normalizeHex(brand.fondo)) colors.fondoMarca = background;
+    if (normalizeHex(client.color_secundario)) colors.secundarioMarca = normalizeHex(client.color_secundario);
+    if (A.brandFont(brand.tipografia_titulos)) colors.fuenteTitulos = brand.tipografia_titulos;
+    if (A.brandFont(brand.tipografia_textos)) colors.fuenteTextos = brand.tipografia_textos;
+    return colors;
+  }
+
+  function brandFontNotice(client) {
+    var brand = client && client.marca || {};
+    var missing = [brand.tipografia_titulos,brand.tipografia_textos].filter(function(font){return font && !A.brandFont(font);});
+    return missing.length ? " Fuentes sin instalar: " + Array.from(new Set(missing)).join(", ") + ". Se usa una alternativa de la plantilla hasta incorporar los archivos autorizados." : "";
+  }
 
   var templateStart = document.querySelector("[data-template-start]");
   var landingEditor = document.querySelector("[data-landing-editor]");
@@ -1377,6 +1416,111 @@
       });
     }
 
+    function proposeStructure(sections, explanations, candidates, included) {
+      return new Promise(function (resolve) {
+        var dialog = document.querySelector("[data-lb-structure]");
+        var list = dialog.querySelector("[data-lb-structure-list]");
+        var counter = dialog.querySelector("[data-lb-structure-count]");
+        var addSelect = dialog.querySelector("[data-lb-structure-add]");
+        var addButton = dialog.querySelector("[data-lb-structure-insert]");
+        var accept = dialog.querySelector("[data-lb-structure-accept]");
+        var cancel = dialog.querySelector("[data-lb-structure-cancel]");
+        var ordered = sections.map(function (section, index) {
+          return { section: section, reason: (explanations[index] || {}).reason || "Sección sugerida" };
+        });
+        var finished = false;
+        function group(section) { return byId[section.m].group || section.m.replace(/-[^-]+$/, ""); }
+        function used() { return 1 + ordered.filter(function (entry) { return group(entry.section) !== "donde-nos-encontramos"; }).length; }
+        function done(result) {
+          if (finished) return;
+          finished = true;
+          dialog.close();
+          resolve(result ? ordered : null);
+        }
+        function button(label, title, callback) {
+          var control = document.createElement("button");
+          control.type = "button";
+          control.className = "btn-nx-outline btn-sm";
+          control.textContent = label;
+          control.setAttribute("aria-label", title);
+          control.dataset.structureAction = label === "↑" ? "up" : label === "↓" ? "down" : "remove";
+          control.addEventListener("click", callback);
+          return control;
+        }
+        function render(focusEntry, focusAction) {
+          list.replaceChildren();
+          ordered.forEach(function (entry, index) {
+            var item = document.createElement("li");
+            var text = document.createElement("span");
+            text.className = "lb-structure-label";
+            text.textContent = (index + 2) + ". " + group(entry.section);
+            var note = document.createElement("small");
+            note.textContent = entry.reason;
+            text.appendChild(note);
+            var select = document.createElement("select");
+            select.setAttribute("aria-label", "Variante de " + group(entry.section));
+            select.dataset.structureAction = "variant";
+            candidates.filter(function (candidate) { return group(candidate) === group(entry.section); })
+              .forEach(function (candidate) {
+                var descriptor = byId[candidate.m].name || byId[candidate.m].title || "Diseño " + candidate.m.split("-").slice(-1)[0];
+                select.add(new Option(descriptor, candidate.m));
+              });
+            if (!Array.from(select.options).some(function (opt) { return opt.value === entry.section.m; })) {
+              select.add(new Option("Original", entry.section.m));
+            }
+            select.value = entry.section.m;
+            select.addEventListener("change", function () {
+              entry.section = Object.assign({}, entry.section, { m: select.value });
+              render(entry, "variant");
+            });
+            item.appendChild(text);
+            item.appendChild(select);
+            var up = button("↑", "Subir " + group(entry.section), function () {
+              if (index > 0) { ordered.splice(index - 1, 0, ordered.splice(index, 1)[0]); render(entry, "up"); }
+            });
+            up.disabled = index === 0;
+            item.appendChild(up);
+            var down = button("↓", "Bajar " + group(entry.section), function () {
+              if (index < ordered.length - 1) { ordered.splice(index + 1, 0, ordered.splice(index, 1)[0]); render(entry, "down"); }
+            });
+            down.disabled = index === ordered.length - 1;
+            item.appendChild(down);
+            item.appendChild(button("×", "Quitar " + group(entry.section), function () {
+              ordered.splice(index, 1);
+              render(ordered[Math.min(index, ordered.length - 1)] || null, "remove");
+            }));
+            list.appendChild(item);
+          });
+          counter.textContent = (focusAction ? "Orden o selección actualizados. " : "") + "Hero + " + ordered.length + " módulos · " + used() +
+            " de " + included + " incluidas.";
+          var usedGroups = new Set(ordered.map(function (entry) { return group(entry.section); }));
+          var extras = candidates.filter(function (candidate) { return !usedGroups.has(group(candidate)); });
+          addSelect.replaceChildren(new Option("Elegí una sección", ""));
+          extras.forEach(function (entry) { addSelect.add(new Option(group(entry), entry.m)); });
+          addButton.disabled = !extras.some(function (entry) { return used() < included || group(entry) === "donde-nos-encontramos"; });
+          accept.disabled = ordered.length < 1;
+          // Los controles se recrean: restaurar el foco evita perder la posición del teclado.
+          if (focusAction) {
+            var newIndex = ordered.indexOf(focusEntry);
+            var target = newIndex >= 0 ? list.children[newIndex].querySelector('[data-structure-action="' + focusAction + '"]') : null;
+            (target && !target.disabled ? target : (newIndex >= 0 ? list.children[newIndex].querySelector("select") : addSelect)).focus();
+          }
+        }
+        addButton.onclick = function () {
+          if (!addSelect.value) return;
+          var section = candidates.find(function (entry) { return entry.m === addSelect.value; });
+          if (section && (used() < included || group(section) === "donde-nos-encontramos")) ordered.push({ section: section, reason: "Agregada manualmente durante la revisión" });
+          render();
+        };
+        cancel.onclick = function () { done(false); };
+        accept.onclick = function () { done(true); };
+        dialog.oncancel = function (event) { event.preventDefault(); done(false); };
+        render();
+        dialog.showModal();
+        dialog.querySelector("#lbStructureTitle").focus();
+      });
+    }
+
     function generate() {
       if (!clientField.value || !nameField.value.trim() || !planField.value) {
         status.textContent = "Elegí cliente, nombre y plan de esta landing.";
@@ -1438,9 +1582,10 @@
         var explanations = [];
         var seenGroups = new Set();
         function addRecommended(section, reason) {
-          if (!section || sections.length >= included - 1) return;
+          if (!section) return;
           var group = byId[section.m].group || section.m.replace(/-[^-]+$/, "");
           if (seenGroups.has(group)) return;
+          if (group !== "donde-nos-encontramos" && sections.filter(function (entry) { return (byId[entry.m].group || entry.m.replace(/-[^-]+$/, "")) !== "donde-nos-encontramos"; }).length >= included - 1) return;
           seenGroups.add(group);
           sections.push(section);
           explanations.push({ name: group, reason: reason });
@@ -1455,6 +1600,14 @@
         candidates.forEach(function (section) {
           addRecommended(section, "Sugerencia de plantilla; verificá si corresponde al negocio.");
         });
+        // Revisar visualmente la estructura antes de ensamblar módulos y textos.
+        return proposeStructure(sections, explanations, candidates, included).then(function (selected) {
+          if (!selected) {
+            status.textContent = "Propuesta cancelada. No se modificó ninguna landing.";
+            return;
+          }
+          sections = selected.map(function (entry) { return entry.section; });
+          explanations = selected.map(function (entry) { return { name: byId[entry.section.m].group, reason: entry.reason }; });
         // No se inventan datos ni se supera el cupo del plan.
         var verifiedFacts = (analysis.datos_visibles || []).filter(Boolean);
         var factualItems = verifiedFacts.length ? verifiedFacts.map(function (text) {
@@ -1479,7 +1632,7 @@
           sections: sections,
           highlights: []
         });
-        var items = categoryTemplateItems(choice);
+        var items = categoryTemplateItems(choice, client);
         if (!items) throw new Error("La plantilla elegida tiene módulos que no están en la biblioteca.");
         var includedCount = countPlanSections(items);
         if (includedCount > included) {
@@ -1505,7 +1658,7 @@
         colors.titulos = analysis.colores.titulo;
         colors.parrafos = analysis.colores.texto;
         colors.tipografia = analysis.tipografia;
-        state.colores = colors;
+        state.colores = inheritClientBrand(client, colors);
         savedSnapshot = null;
         nameInput.value = state.name;
         renderClients();
@@ -1518,11 +1671,12 @@
         var reasons = explanations.map(function (entry) { return entry.name + ": " + entry.reason; }).join(" · ");
         say("Selección recomendada: " + (reasons || "solo portada, falta información para proponer más secciones") + ". " +
             "Propuesta de " + selectedPlan.nombre + ": " + includedCount + " de " + included +
-            " secciones incluidas (hero incluido, navegación y footer sin cargo)." +
+            " secciones incluidas (hero incluido; navegación, WhatsApp, ubicación y footer sin consumir cupo)." +
             (includedCount < included ? " Quedan " + (included - includedCount) + " secciones disponibles para completar con contenido confirmado." : "") +
             " Verificá todos los textos y reemplazá las fotos de ejemplo antes de guardar o publicar." +
             (facts ? " Datos detectados para comprobar: " + facts : "") +
             " Las URLs de Instagram y web no se consultaron automáticamente.", "warn");
+        });
       }).catch(function (error) {
         status.textContent = error.message || "No pudimos generar el borrador.";
       }).finally(function () { button.disabled = false; });
@@ -1543,6 +1697,7 @@
     var categorySelect = dialog.querySelector("[data-template-category]");
     var choiceSelect = dialog.querySelector("[data-template-choice]");
     var deviceSelect = dialog.querySelector("[data-template-device]");
+    var brandClientSelect = dialog.querySelector("[data-template-client]");
     var preview = dialog.querySelector("[data-template-preview]");
     var modules = dialog.querySelector("[data-template-modules]");
     var use = dialog.querySelector("[data-template-use]");
@@ -1550,24 +1705,30 @@
     var items;
     var style;
     var choice;
+    brandClientSelect.replaceChildren(new Option("Elegí un cliente", ""));
+    clients.forEach(function(c){brandClientSelect.add(new Option(c.nombre,String(c.id)));});
+    brandClientSelect.value=state.clienteId ? String(state.clienteId) : "";
+    function selectedTemplateClient(){return clients.find(function(c){return String(c.id)===brandClientSelect.value;}) || null;}
+    brandClientSelect.onchange=function(){renderTemplatePreview();};
 
     function renderTemplatePreview() {
       choice = categoryTemplates(category)[Number(choiceSelect.value)];
-      items = categoryTemplateItems(choice);
+      var client = selectedTemplateClient();
+      items = categoryTemplateItems(choice, client);
       style = templateStyle(choice);
-      use.disabled = !items;
+      use.disabled = !items || !client;
       if (!items) {
         preview.srcdoc = "";
         modules.textContent = "El catálogo todavía está cargando.";
         return;
       }
-      modules.textContent = items.map(function (item) { return byId[item.id].group; }).join(" · ");
+      modules.textContent = (client ? "Marca: " + client.nombre + ". " + brandFontNotice(client) + " · " : "Elegí un cliente para aplicar su identidad. ") + items.map(function (item) { return byId[item.id].group; }).join(" · ");
       var current = state;
       var markup;
       try {
         state = {
-          name: choice.name, clienteId: null, items: items, estilo: "",
-          colores: suggestedStyleColors(style, choice.font)
+          name: client ? client.nombre : choice.name, clienteId: client ? client.id : null, items: items, estilo: "",
+          colores: inheritClientBrand(client, suggestedStyleColors(style, choice.font))
         };
         markup = buildDocument({ base: baseUrl(), staticPreview: true });
       } finally {
@@ -1579,7 +1740,7 @@
         var found = window.LanzateReglas.contrast(doc.body, preview.contentWindow);
         if (found.length) modules.textContent += " · " + found[0].text + " " + found[0].detail;
       };
-      preview.srcdoc = markup;
+      if (preview.srcdoc !== markup) preview.srcdoc = markup;
     }
 
     function renderChoices(selectedIndex) {
@@ -1604,17 +1765,22 @@
     updateDevice();
     dialog.querySelector("[data-template-close]").onclick = function () { dialog.close(); };
     use.onclick = function () {
-      if (!items) return;
+      var client = selectedTemplateClient();
+      if (!items || !client) return;
       if ((state.items.length || (state.landingId && !templateStart.hidden)) && !window.confirm("La plantilla reemplaza los módulos y la paleta de esta landing. ¿Querés aplicarla?")) return;
-      if (state.landingId && !templateStart.hidden) startNew(state.clienteId);
+      if (state.landingId && !templateStart.hidden) startNew(client.id);
+      if (state.landingId && state.clienteId !== client.id) { say("No se puede cambiar el cliente de una landing existente desde la plantilla.","warn"); return; }
+      state.clienteId = client.id;
+      if (!state.landingId) state.planId = client.plan || state.planId || "";
+      renderClients();
       state.items = items;
       state.ignorados = [];
-      state.colores = suggestedStyleColors(style, choice.font);
+      state.colores = inheritClientBrand(currentClient(), suggestedStyleColors(style, choice.font));
       update();
       showTab("order");
       dialog.close();
       if (landingEditor.hidden) showLandingEditor(true);
-      say("Plantilla aplicada. Personalizá los textos, las fotos y los datos antes de guardar.", "ok");
+      say("Plantilla aplicada." + (currentClient() && currentClient().marca ? " Identidad de marca incorporada." : "") + " Personalizá los textos, las fotos y los datos antes de guardar." + brandFontNotice(currentClient()), "ok");
     };
     renderChoices(initialChoice == null ? 0 : initialChoice);
     dialog.showModal();
@@ -1648,6 +1814,8 @@
     var current = state.colores || {};
     var next = deriveColors(marca || current.marca || (currentClient() || {}).color_primario || current.acento, ambiente || current.ambiente || "claro");
     if (current.tipografia) next.tipografia = current.tipografia;
+    if (current.fuenteTitulos) next.fuenteTitulos = current.fuenteTitulos;
+    if (current.fuenteTextos) next.fuenteTextos = current.fuenteTextos;
     if (current.ritmo) next.ritmo = current.ritmo;
     if (current.corte) next.corte = current.corte;
     rememberPalette();
@@ -1892,7 +2060,7 @@
             '<em style="background:' + combo.acento + '"></em></span>' +
           '<span class="lb-mini-band" style="background:' + paper + '"><i style="background:' + combo.iconos + '"></i><i style="background:' + combo.iconos + '"></i><i style="background:' + combo.iconos + '"></i></span>' +
         '</span><span class="lb-style-name">' + style.name + '</span>';
-      button.setAttribute("aria-label", "Usar la combinación " + style.name);
+      // Use the visible palette name as the accessible name (WCAG 2.5.3).
       button.onclick = function () { applySuggestedStyle(style); };
       list.appendChild(button);
     });
@@ -2030,34 +2198,31 @@
 
   function baseUrl() { return new URL("./", location.href).href; }
 
+  // Fixed logical viewport: measuring an iframe by resizing its own viewport
+  // causes vh-based heroes, sticky navigation and scrollbars to feed back into layout.
+  var lastFitKey = "";
   function fitPreview() {
     var width = clientMode() ? 1280 : device;
     var avail = viewport.clientWidth - 32;
+    if (avail <= 0) return;
     var scale = Math.min(1, avail / width);
+    var logicalHeight = Math.round(width <= 480 ? 812 : 900);
+    var key = [width, avail, logicalHeight, !!state.items.length].join(":");
+    if (key === lastFitKey) return;
+    lastFitKey = key;
     deviceFrame.style.width = width + "px";
+    deviceFrame.style.height = logicalHeight + "px";
+    frame.style.height = logicalHeight + "px";
     deviceFrame.style.transform = "scale(" + scale + ")";
+    deviceFrame.style.marginLeft = Math.max(0, (avail - width * scale) / 2) + "px";
+    viewport.style.height = state.items.length ? Math.ceil(logicalHeight * scale + 32) + "px" : "";
     var doc = frameDoc();
     if (doc) doc.documentElement.style.setProperty("--lb-ui-scale", (1 / scale).toFixed(3));
-    deviceFrame.style.marginLeft = Math.max(0, (avail - device * scale) / 2) + "px";
-    var h = frame.offsetHeight;
-    viewport.style.height = state.items.length ? (h * scale + 32) + "px" : "";
-  }
-
-  function syncFrameHeight() {
-    try {
-      var doc = frame.contentDocument;
-      if (!doc || !doc.body) return;
-      frame.style.height = Math.max(400, doc.documentElement.scrollHeight) + "px";
-      fitPreview();
-    } catch (e) { /* noop */ }
   }
 
   frame.addEventListener("load", function () {
-    syncFrameHeight();
-    try {
-      var win = frame.contentWindow;
-      if (win.ResizeObserver) new win.ResizeObserver(syncFrameHeight).observe(frame.contentDocument.body);
-    } catch (e) { /* noop */ }
+    lastFitKey = "";
+    fitPreview();
     setupEditing();
     scheduleQa(300);
     var pend = pendingSelect;
@@ -2844,6 +3009,7 @@
     if (Object.keys(cur).length) it.imagenes[imgSel.key] = cur;
     else delete it.imagenes[imgSel.key];
     if (!Object.keys(it.imagenes).length) delete it.imagenes;
+    if (change.src && change.src !== (orig.src || "")) { delete cur.width; delete cur.height; }
     var data = { src: change.src, alt: change.alt };
     imgSel.el.closest("section.mq-block").querySelectorAll('[data-lb-i="' + imgSel.key + '"]').forEach(function (o) { setImage(o, data); });
     mirrorLive(imgSel.el);
@@ -3956,12 +4122,14 @@
       var has = state.items.length > 0;
       placeholder.hidden = has;
       deviceFrame.hidden = !has;
-      if (!has) { viewport.style.height = ""; scheduleQa(0); return; }
-      frame.srcdoc = buildDocument({ base: baseUrl(), preview: true, tools: true });
+      if (!has) { lastFitKey = ""; viewport.style.height = ""; scheduleQa(0); return; }
+      var markup = buildDocument({ base: baseUrl(), preview: true, tools: true });
+      if (frame.srcdoc !== markup) frame.srcdoc = markup;
       if (clientMode() && changeFrame) {
         changePane.hidden = false;
         split.hidden = false;
-        changeFrame.srcdoc = buildDocument({ base: baseUrl(), preview: true, marks: true });
+        var changes = buildDocument({ base: baseUrl(), preview: true, marks: true });
+        if (changeFrame.srcdoc !== changes) changeFrame.srcdoc = changes;
       }
       fitPreview();
     }, 220);
@@ -4132,7 +4300,7 @@
     var h = 400;
     try {
       changeFrame.style.height = "400px";
-      h = Math.max(400, doc.documentElement.scrollHeight);
+      h = Math.max(1, Math.ceil(doc.body.getBoundingClientRect().height));
     } catch (e) { /* noop */ }
     changeFrame.style.height = h + "px";
     changeDevice.style.height = h + "px";
@@ -4201,12 +4369,12 @@
   }
 
   function currentClient() {
-    return clients.find(function (c) { return c.id === state.clienteId; }) || null;
+    return clients.find(function (c) { return state.clienteId != null && String(c.id) === String(state.clienteId); }) || null;
   }
   function countPlanSections(items) {
     return (items || []).filter(function (it) {
       var section = String(it.id || "").replace(/-[^-]+$/, "");
-      return ["navegacion", "footer", "whatsapp"].indexOf(section) === -1;
+      return ["navegacion", "footer", "whatsapp", "donde-nos-encontramos"].indexOf(section) === -1;
     }).length;
   }
   function planSectionWarning() {
@@ -4220,7 +4388,7 @@
     var count = countPlanSections(state.items);
     var extra = Math.max(0, count - limit);
     return { extra: extra, text: "Plan de esta landing: " + planName + ". " + count + " de " + limit +
-      " secciones incluidas." + (extra ? " " + extra + (extra === 1 ? " sección adicional" : " secciones adicionales") +
+      " secciones de contenido incluidas. Navegación, WhatsApp, ubicación y footer no consumen cupo." + (extra ? " " + extra + (extra === 1 ? " sección adicional" : " secciones adicionales") +
       ". Podés continuar, pero corresponde revisar su presupuesto y aprobación antes de publicar." : "") };
   }
   var planSectionNote = document.createElement("p");
@@ -4261,7 +4429,25 @@
     chip.innerHTML = editing ? '<i class="bi bi-pencil-square"></i> Editando' : '<i class="bi bi-stars"></i> Nueva landing';
     chip.classList.toggle("is-editing", editing);
     kicker.textContent = client ? client.nombre : "";
-    createLabel.textContent = editing ? (dirty ? (clientMode() ? "Enviar a revisión" : "Guardar cambios") : "Guardada") : "Crear landing";
+    createLabel.textContent = clientMode()
+      ? (editing ? (dirty ? "Enviar a revisión" : "En revisión") : "Crear landing")
+      : (editing && !dirty ? "Borrador guardado" : "Guardar borrador");
+    if (workflowEl) {
+      var stage = state.borradorEstado || "sin_borrador";
+      var labels = { sin_borrador: state.publicada ? "Versión publicada · sin cambios pendientes" : "Borrador sin guardar",
+                     borrador: "Borrador editable · no publicado",
+                     revision: "En revisión · no publicado",
+                     aprobado: "Aprobado · pendiente de publicar" };
+      workflowState.textContent = labels[stage] || "Borrador";
+      workflowEl.hidden = clientMode() || REBUILD;
+      draftPreviewBtn.disabled = busy || !editing || stage === "sin_borrador";
+      publishedPreviewBtn.disabled = busy || !editing || stage === "sin_borrador" || !state.publicada;
+      qaReviewBtn.disabled = busy || !editing || stage === "sin_borrador";
+      discardBtn.disabled = busy || !editing || stage === "sin_borrador";
+      reviewBtn.disabled = busy || dirty || !editing || stage !== "borrador";
+      approveBtn.disabled = busy || dirty || !editing || stage !== "revision";
+      publishOneBtn.disabled = busy || dirty || !editing || stage !== "aprobado";
+    }
     clientReview.hidden = !clientMode() || !editing || !portalRevision;
     if (!clientReview.hidden) {
       clientReview.querySelector("[data-lb-live]").href = "/vista/" + state.landingId;
@@ -4272,7 +4458,8 @@
       createLabel.textContent = dirty ? "Enviar a revisión" : portalRevision.token ? "En revisión" : "Enviar a revisión";
     }
     createIcon.className = "bi " + (editing ? (dirty ? "bi-floppy" : "bi-check2") : "bi-plus-circle");
-    createBtn.disabled = busy || (editing && !dirty && (clientMode() || !todo.length));
+    createBtn.disabled = busy || (clientMode() && editing && !dirty) ||
+      (!clientMode() && editing && !dirty && state.borradorEstado !== "sin_borrador");
     createBtn.classList.toggle("is-pending", todo.length > 0);
     createBtn.title = todo.length ? "Falta: " + todo.map(function (t) { return t.text.toLowerCase(); }).join(", ") : "";
     newBtn.hidden = !editing;
@@ -4358,6 +4545,10 @@
       planId: lp.plan_id || "",
       originalPlanId: lp.plan_id || "",
       planIncluded: lp.secciones_incluidas || 0,
+      borradorEstado: lp.borrador_estado || "sin_borrador",
+      borradorRevision: lp.borrador_revision || null,
+      publicada: lp.publicada !== undefined ? !!lp.publicada : !!lp.disponible,
+      urlPublicada: lp.url || "",
       legacyInherited: !lp.plan_individual,
       faltan: (lp.items || []).filter(function (it) { return !byId[it.id]; }).map(function (it) { return it.id; }),
       items: (lp.items || []).filter(function (it) { return byId[it.id]; }).map(function (saved) {
@@ -4573,13 +4764,18 @@
     if (missingModulesText()) { say(missingModulesText() + " Avisá al equipo antes de guardarla.", "warn"); return; }
     var todo = missing();
     if (todo.some(function (t) { return t.key === "client" || t.key === "name"; })) { openAssign(true); return; }
-    if (todo.length) { goTo(todo[0].key); return; }
+    if (clientMode() && todo.length) { goTo(todo[0].key); return; }
+    if (!clientMode() && todo.some(function (t) { return t.key === "plan" || t.key === "items"; })) {
+      goTo(todo.find(function (t) { return t.key === "plan" || t.key === "items"; }).key);
+      return;
+    }
     var editing = !!state.landingId;
     var planInfo = planSectionWarning();
     if (planInfo.extra && !REBUILD &&
         (!editing || initialPlanSections == null || countPlanSections(state.items) > initialPlanSections) &&
         !window.confirm(planInfo.text + "\n\n¿Querés guardar esta landing con las secciones adicionales?")) return;
     var body = landingPayload();
+    if (!clientMode() && editing && state.borradorRevision) body.base_revision = state.borradorRevision;
     if (clientMode()) {
       body.modo = "sitio";
       body.base_revision = portalRevision && portalRevision.base;
@@ -4595,9 +4791,18 @@
     busy = true;
     renderMode();
     say((editing ? "Guardando «" : "Creando «") + body.nombre + "»…");
-    (editing ? api("PUT", "/api/landings/" + state.landingId, payload) : api("POST", "/api/landings", payload))
+    (clientMode()
+      ? (editing ? api("PUT", "/api/landings/" + state.landingId, payload) : api("POST", "/api/landings", payload))
+      : (editing ? api("PUT", "/api/landings/" + state.landingId + "/borrador", payload) : api("POST", "/api/borradores", payload)))
       .then(function (data) {
         state.landingId = data.id;
+        if (!clientMode()) {
+          state.borradorEstado = data.borrador_estado || "borrador";
+          workflowReport.hidden = true;
+          state.borradorRevision = data.borrador_revision || null;
+          state.publicada = !!data.publicada;
+          state.urlPublicada = data.url || "";
+        }
         state.legacyInherited = !data.plan_individual;
         state.originalPlanId = data.plan_id || state.planId;
         state.planIncluded = data.secciones_incluidas || 0;
@@ -4616,14 +4821,12 @@
         if (data.revision_estado === "pendiente" && clientMode()) {
           portalRevision.token = data.revision_token;
           say("Cambios enviados a revisión. Tu sitio sigue mostrando la última versión aprobada.", "ok");
+        } else if (!clientMode()) {
+          say("Borrador guardado. La web pública no cambió. Ahora podés previsualizar y enviar a revisión.", "ok");
         } else if (editing) {
-          say("Cambios guardados. Tocá «Publicar» para subirlos a internet.", "ok", { href: data.url, text: "Ver landing", blank: true });
+          say("Cambios guardados.", "ok");
         } else {
-          say("¡Listo! Creaste «" + body.nombre + "» para " + data.cliente + ".", "ok", [
-            { href: data.url, text: "Abrir landing", blank: true },
-            { href: "landings.html", text: "Ver en Landings" },
-            { act: "new", text: "Crear otra" }
-          ]);
+          say("Landing creada.", "ok");
         }
       })
       .catch(function (err) {
@@ -4636,7 +4839,8 @@
 
   function startNew(clienteId) {
     initialPlanSections = null;
-    state = { name: "", clienteId: clienteId || null, landingId: null, planId: (clients.find(function(c){return c.id === clienteId;}) || {}).plan || "", items: [], estilo: "", ignorados: [], descripcion: "", animacion: "suave" };
+    state = { borradorEstado: "sin_borrador", borradorRevision: null, publicada: false,
+      name: "", clienteId: clienteId || null, landingId: null, planId: (clients.find(function(c){return c.id === clienteId;}) || {}).plan || "", items: [], estilo: "", ignorados: [], descripcion: "", animacion: "suave" };
     savedSnapshot = null;
     nameInput.value = "";
     renderDesc(true);
@@ -4656,7 +4860,10 @@
 
   clientSelect.addEventListener("change", function () {
     state.clienteId = clientSelect.value ? Number(clientSelect.value) : null;
-    if (!state.landingId) state.planId = (currentClient() || {}).plan || "";
+    if (!state.landingId) {
+      state.planId = (currentClient() || {}).plan || "";
+      if (!state.items.length) state.colores = inheritClientBrand(currentClient(), deriveColors((currentClient() || {}).color_primario, "claro"));
+    }
     landingPlanSelect.value = state.planId;
     renderMode();
     renderPreview();
@@ -4725,6 +4932,216 @@
 
   $("[data-lb-create]").addEventListener("click", function () {
     createLanding();
+  });
+
+  function moveWorkflow(next, confirmText) {
+    if (!state.landingId || !state.borradorRevision || isDirty()) {
+      say("Guardá primero los cambios del borrador para continuar.", "warn");
+      return;
+    }
+    if (confirmText && !window.confirm(confirmText)) return;
+    busy = true;
+    renderMode();
+    var id = state.landingId;
+    var actionData = { revision: state.borradorRevision };
+    if (next === "aprobar" && planSectionWarning().extra) {
+      if (!window.confirm("Esta landing supera el plan. ¿Confirmás que aprobaste comercialmente las secciones adicionales y su presupuesto?")) {
+        busy = false;
+        renderMode();
+        return;
+      }
+      actionData.aprobar_adicionales = true;
+    }
+    api("POST", "/api/landings/" + id + "/" + next, actionData).then(function (data) {
+      state.borradorEstado = data.borrador_estado || "sin_borrador";
+      state.borradorRevision = data.borrador_revision || null;
+      state.publicada = data.publicada !== undefined ? !!data.publicada : state.publicada;
+      if (next === "publicar") {
+        state.publicada = true;
+        state.urlPublicada = data.url || state.urlPublicada;
+        say("Publicación enviada. Verificá el sitio cuando finalice el despliegue.", "ok",
+            { href: data.url, text: "Ver sitio publicado", blank: true });
+      } else if (next === "aprobar") {
+        say("Versión aprobada. Solo falta publicar explícitamente.", "ok");
+      } else {
+        say("Borrador enviado a revisión. La web pública sigue intacta.", "ok");
+      }
+      renderSaved();
+    }).catch(function (err) {
+      say(err.message, "warn");
+    }).finally(function () { busy = false; renderMode(); });
+  }
+  reviewBtn.addEventListener("click", function () { moveWorkflow("revision"); });
+  approveBtn.addEventListener("click", function () {
+    moveWorkflow("aprobar", "¿Aprobás esta versión para publicarla? Comprobá antes la vista previa y los textos.");
+  });
+  publishOneBtn.addEventListener("click", function () {
+    moveWorkflow("publicar", "¿Publicar ahora la versión aprobada? Esta acción actualiza la web del cliente.");
+  });
+  draftPreviewBtn.addEventListener("click", function () {
+    if (!state.landingId) return;
+    window.open("/api/landings/" + state.landingId + "/borrador/vista", "_blank", "noopener,noreferrer");
+  });
+  function workflowQuality() {
+    if (!state.landingId) return;
+    workflowReport.hidden = false;
+    if (isDirty()) {
+      workflowReport.textContent = "Hay cambios sin guardar. Guardá el borrador y volvé a revisar calidad.";
+      return;
+    }
+    var id = state.landingId, revision = state.borradorRevision, before = snapshot();
+    workflowReport.textContent = "Analizando el borrador guardado…";
+    qaReviewBtn.disabled = true;
+    api("GET", "/api/landings/" + id + "/qa").then(function (report) {
+      if (id !== state.landingId || revision !== state.borradorRevision || before !== snapshot() || isDirty()) {
+        workflowReport.textContent = "La landing cambió. Guardá y revisá nuevamente.";
+        return;
+      }
+      renderWorkflowQuality(report);
+    }).catch(function (err) { workflowReport.textContent = err.message; })
+      .finally(function () { renderMode(); });
+  }
+
+  function workflowButton(label, callback) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn-nx-outline btn-sm";
+    button.textContent = label;
+    button.addEventListener("click", callback);
+    return button;
+  }
+  function workflowText(parent, tag, text, css) {
+    var el = document.createElement(tag);
+    el.textContent = text;
+    if (css) el.className = css;
+    parent.appendChild(el);
+    return el;
+  }
+  function focusDescription() {
+    var box = descInput.closest("details");
+    if (box) box.open = true;
+    descInput.scrollIntoView({block:"center"});
+    descInput.focus();
+  }
+  function dimensionTargets() {
+    var doc = frameDoc();
+    if (!doc) return [];
+    return Array.from(doc.querySelectorAll("img:not([width]), img:not([height])")).filter(function (img) {
+      return img.isConnected && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0 &&
+        !img.hasAttribute("srcset") && !img.closest("picture, .nx-brand") &&
+        img.hasAttribute("data-lb-i") && !!state.items[moduleIndex(img)];
+    });
+  }
+  function fixDimensions() {
+    var targets = dimensionTargets();
+    targets.forEach(function (img) {
+      var it = state.items[moduleIndex(img)], key = img.getAttribute("data-lb-i");
+      it.imagenes = it.imagenes || {};
+      it.imagenes[key] = Object.assign({}, it.imagenes[key], {width:img.naturalWidth,height:img.naturalHeight});
+    });
+    if (!targets.length) {
+      say("No hay imágenes editables con dimensiones verificadas. Revisá las imágenes restantes manualmente.", "warn");
+      return;
+    }
+    update();
+    workflowReport.textContent = "Dimensiones incorporadas en " + targets.length + " imágenes. Guardá el borrador y volvé a revisar calidad.";
+    workflowReport.appendChild(workflowButton("Guardar borrador", createLanding));
+  }
+  function locateQualityImage() {
+    var doc = frameDoc();
+    var img = doc && Array.from(doc.querySelectorAll("img")).find(function (el) {
+      return !el.hasAttribute("width") || !el.hasAttribute("height");
+    });
+    if (img) { showIssue({el:img,module:moduleIndex(img)}); }
+    else goTo("qa");
+  }
+  function renderWorkflowQuality(report) {
+    workflowReport.replaceChildren();
+    var errors = report.errores || [], warnings = report.advertencias || [];
+    workflowText(workflowReport, "h2", "Control de calidad");
+    workflowText(workflowReport, "p", errors.length ? "Hay correcciones obligatorias antes de aprobar." : "Sin errores bloqueantes detectados en el borrador guardado.", errors.length ? "lz-quality-block" : "lz-quality-ok");
+    workflowText(workflowReport, "p", "Plan " + (report.plan || "Sin definir") + " · " + report.secciones + "/" + report.limite + " secciones de contenido. " + (report.secciones > report.limite ? "Requiere aprobación de adicionales." : "Dentro del cupo."));
+    function group(title, entries, mandatory) {
+      workflowText(workflowReport, "h3", title + " (" + entries.length + ")");
+      if (!entries.length) { workflowText(workflowReport, "p", "Sin pendientes."); return; }
+      entries.forEach(function (issue) {
+        var item = document.createElement("div");
+        item.className = "lz-quality-item " + (mandatory ? "lz-quality-required" : "");
+        var seo = /descripción.*SEO/i.test(issue);
+        var dimensions = /dimensiones explícitas/i.test(issue);
+        workflowText(item, "strong", seo ? (mandatory ? "Falta la descripción para Google" : "Mejorar la descripción para Google") : dimensions ? "Reservar espacio para las imágenes" : issue);
+        workflowText(item, "p", seo ? "Completá una descripción breve con información real del negocio. Orientación: 70 a 160 caracteres." : dimensions ? "Lanzate puede calcular las dimensiones reales de las imágenes editables ya cargadas. Las restantes requieren revisión." : mandatory ? "Corregí este punto antes de continuar. El panel lateral muestra los problemas por módulo." : "Revisá este punto para mejorar la landing; no impide por sí solo publicar.");
+        if (seo) {
+          item.appendChild(workflowButton("Editar descripción", focusDescription));
+          if (mandatory) {
+            var suggest = workflowButton("Sugerir desde el contenido", function () {
+              var doc = frameDoc();
+              // Module headings are h2 in the editor; publication supplies h1.
+              var section = doc && (doc.querySelector('.mq-block[data-module^="hero"]') || doc.querySelector('.mq-block:has(h1)') || doc.querySelector('.mq-block:has(h2)'));
+              var hero = section && section.querySelector("h1, h2");
+              var lead = section && Array.from(section.querySelectorAll("p")).find(function (p) { return p.textContent.trim().length >= 35; });
+              var value = [hero && hero.textContent, lead && lead.textContent].filter(Boolean).join(". ").replace(/\\s+/g," ").trim();
+              if (!value) { focusDescription(); workflowText(item, "p", "No encontré texto suficiente en la vista previa. Completá la descripción manualmente."); return; }
+              var candidate = value.length > 160 ? value.slice(0,160).replace(/\\s+\\S*$/, "") : value;
+              if (!window.confirm("Revisá esta propuesta antes de usarla:\\n" + candidate + "\\n\\n¿Aplicarla al borrador?")) return;
+              state.descripcion = candidate; renderDesc(true); renderMode(); saveDraft(); focusDescription();
+              workflowText(item, "p", "Descripción aplicada. Guardá el borrador y volvé a validar.");
+              item.appendChild(workflowButton("Guardar borrador", createLanding));
+            });
+            item.appendChild(suggest);
+          }
+        } else if (dimensions) {
+          item.appendChild(workflowButton("Calcular dimensiones", fixDimensions));
+          item.appendChild(workflowButton("Ir a imagen", locateQualityImage));
+        } else if (/secciones adicionales|plan no está/i.test(issue)) {
+          item.appendChild(workflowButton("Revisar plan", function () { goTo("plan"); }));
+        } else if (/canal de contacto/i.test(issue)) {
+          item.appendChild(workflowButton("Editar cliente", function () { openClientForm("telefono"); }));
+        } else {
+          item.appendChild(workflowButton("Ver problemas por módulo", function () { goTo("qa"); }));
+        }
+        workflowReport.appendChild(item);
+      });
+    }
+    group("Correcciones obligatorias", errors, true);
+    group("Mejoras recomendadas", warnings, false);
+    workflowText(workflowReport, "p", "La comprobación automática no certifica WCAG 2.2 AA. Revisá accesibilidad, contenido y navegación manualmente antes de publicar.");
+    workflowReport.appendChild(workflowButton("Volver a validar", workflowQuality));
+    workflowReport.appendChild(workflowButton("Cerrar", function () { workflowReport.hidden = true; qaReviewBtn.focus(); }));
+  }
+  qaReviewBtn.addEventListener("click", workflowQuality);
+  publishedPreviewBtn.addEventListener("click", function () {
+    if (!state.landingId || !state.publicada || !state.urlPublicada) return;
+    compareDialog.querySelector("[data-lb-compare-draft]").src =
+      "/api/landings/" + state.landingId + "/borrador/vista";
+    compareDialog.querySelector("[data-lb-compare-live]").src = state.urlPublicada;
+    compareDialog.showModal();
+    compareDialog.querySelector("#lbCompareTitle").focus();
+  });
+  compareDialog.querySelector("[data-lb-compare-close]").addEventListener("click", function () {
+    compareDialog.close();
+  });
+  compareDialog.addEventListener("close", function () {
+    compareDialog.querySelectorAll("iframe").forEach(function (frame) { frame.removeAttribute("src"); });
+  });
+  discardBtn.addEventListener("click", function () {
+    if (!state.landingId || !state.borradorRevision) return;
+    if (!window.confirm("¿Descartar el borrador? La última versión publicada no cambia.")) return;
+    busy = true;
+    renderMode();
+    var id = state.landingId;
+    api("DELETE", "/api/landings/" + id + "/borrador",
+      { revision: state.borradorRevision }).then(function () {
+      if (state.publicada) {
+        return api("GET", "/api/landings/" + id).then(function (detail) { loadLanding(detail); });
+      }
+      startNew(state.clienteId);
+    }).then(function () {
+      workflowReport.hidden = true;
+      say("Borrador descartado. La versión publicada quedó intacta.", "ok");
+      renderSaved();
+    }).catch(function (err) { say(err.message, "warn"); })
+      .finally(function () { busy = false; renderMode(); });
   });
 
   $("[data-lb-library-open]").addEventListener("click", function () {
@@ -4809,6 +5226,7 @@
   var typographySelect = document.querySelector("[data-lb-typography]");
   if (typographySelect) typographySelect.addEventListener("change", function () {
     var next = Object.assign({}, state.colores);
+    delete next.fuenteTitulos; delete next.fuenteTextos;
     if (Object.hasOwn(LANDING_FONTS, typographySelect.value)) next.tipografia = typographySelect.value;
     else delete next.tipografia;
     state.colores = Object.keys(next).length ? next : null;

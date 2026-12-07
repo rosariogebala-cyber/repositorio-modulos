@@ -2374,7 +2374,18 @@ html:has(> .landing-page) { scroll-behavior: smooth; }
   }
 }
 
-.landing-page.has-tools { padding-bottom: 48px; }
+.landing-page.has-tools { padding-bottom: 0; }
+/* Floating WhatsApp is an overlay, not a section of page content. */
+.landing-page section[data-module^="whatsapp-"],
+.landing-page section[data-module^="whatsapp-"] > .mq-frame,
+.landing-page section[data-module^="whatsapp-"] .nx-wa-wrap {
+  height: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  box-shadow: none;
+}
 .has-tools > .mq-block { position: relative; }
 .has-tools > .mq-block::after {
   content: "";
@@ -3371,7 +3382,7 @@ select.lb-input { appearance: none; padding-right: 38px; background: #fff url("d
 .lb-qa-col { min-width: 0; }
 .lb-qa-col:has(.lb-qa[hidden]) { display: none; }
 @media (min-width: 1200px) {
-  .lb-work:has(.lb-qa:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 14px; align-items: start; }
+  .lb-work:has(.lb-qa:not([hidden])) { display: block; }
   html.is-client .lb-work { display: grid !important; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr) !important; gap: 0; align-items: stretch; height: calc(100vh - 150px); }
   .lb-qa-col { position: sticky; top: calc(var(--lib-header, 65px) + 16px); }
   .lb-qa-col .lb-qa { display: flex; flex-direction: column; margin: 0; max-height: calc(100vh - var(--lib-header, 65px) - 32px); border-radius: 12px; }
@@ -4901,3 +4912,115 @@ select.lb-input { appearance: none; padding-right: 38px; background: #fff url("d
 .lb-template-manual-note h2 { color: #17352c; margin: 0 0 4px; font-size: 22px; }
 .lb-template-manual-note p { color: #596a64; margin: 0; }
 @media(max-width:680px){.lb-reference-fields{grid-template-columns:1fr}.lb-reference-wizard{padding:18px}.lb-reference-actions .btn-nx{width:100%;justify-content:center}}
+
+/* Flujo de trabajo accesible: se ajusta al ancho móvil sin ocultar acciones. */
+.lb-workflow { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 0; width:100%; }
+.lb-workflow-state { font-size:.85rem; font-weight:700; color:#25334a; margin-right:auto; }
+.lb-workflow [disabled] { opacity:.48; cursor:not-allowed; }
+@media (max-width:650px) {
+  .lb-workflow { gap:6px; }
+  .lb-workflow-state { flex-basis:100%; }
+  .lb-workflow button { flex:1 1 42%; min-height:44px; white-space:normal; }
+}
+
+.lb-workflow[hidden], .lb-workflow-report[hidden] { display:none; }
+.lb-workflow-report { padding:12px; border:1px solid #d4d7e2; border-radius:9px; background:#fff; color:#283247; white-space:pre-line; overflow-wrap:anywhere; }
+.lb-workflow-compare { border:0; border-radius:16px; padding:20px; color:#263249; background:#fff; width:min(1320px,96vw); max-height:94vh; }
+.lb-workflow-compare::backdrop { background:rgba(8,15,34,.7); }
+.lb-workflow-compare-head { display:flex; justify-content:space-between; gap:16px; align-items:center; margin-bottom:12px; }
+.lb-workflow-compare-head h2 { font-size:1.2rem; margin:0; }
+.lb-workflow-frames { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.lb-workflow-frames section { min-width:0; }
+.lb-workflow-frames h3 { font-size:1rem; margin:0 0 8px; }
+.lb-workflow-frames iframe { width:100%; min-height:60vh; background:#fff; border:1px solid #c5cbd5; border-radius:8px; }
+@media(max-width:760px){ .lb-workflow-frames { grid-template-columns:1fr; } .lb-workflow-frames iframe { min-height:50vh; } }
+
+.lb-structure-dialog { width:min(700px,95vw); max-height:92vh; border:0; border-radius:16px; padding:24px; overflow:auto; }
+.lb-structure-dialog::backdrop { background:rgba(9,16,35,.7); }
+.lb-structure-dialog h2 { font-size:1.3rem; }
+.lb-structure-list { display:grid; gap:10px; margin:14px 0; padding-left:0; list-style:none; }
+.lb-structure-list li { display:flex; gap:10px; align-items:center; padding:10px; border:1px solid #d2d6e1; border-radius:10px; }
+.lb-structure-list li .lb-structure-label { flex:1; min-width:0; }
+.lb-structure-label small { display:block; font-size:.78rem; color:#566076; }
+.lb-structure-list select { max-width:40%; min-height:38px; }
+.lb-structure-list button { min-height:40px; min-width:40px; }
+.lb-structure-add, .lb-structure-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.lb-structure-add label { flex-basis:100%; font-weight:600; }
+.lb-structure-add select { flex:1; min-width:160px; min-height:44px; }
+.lb-structure-actions { justify-content:flex-end; }
+@media(max-width:600px){.lb-structure-list li{flex-wrap:wrap;}.lb-structure-list select{max-width:100%;flex-basis:100%;}}
+
+/* WCAG 2.2 AA: foco distinguible, objetivos cómodos y elementos enfocados no ocultos. */
+.lb-structure-dialog :is(button, select):focus-visible,
+.lb-workflow-compare :is(button, iframe):focus-visible,
+.lb-workflow button:focus-visible,
+.lb-structure-dialog h2:focus,
+.lb-workflow-compare h2:focus {
+  outline: 3px solid #4935b5;
+  outline-offset: 3px;
+}
+.lb-structure-list button,
+.lb-structure-list select,
+.lb-structure-actions button,
+.lb-structure-add button,
+.lb-workflow button { min-height:44px; }
+.lb-structure-list button { min-width:44px; }
+.lb-structure-dialog, .lb-workflow-compare { scroll-padding-top:20px; }
+.lb-structure-dialog :focus, .lb-workflow-compare :focus { scroll-margin:12px; }
+@media (prefers-reduced-motion: reduce) {
+  .lb-structure-dialog *, .lb-workflow-compare *, .lb-workflow * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Acciones de calidad del borrador */
+.lb-workflow-report { overflow-wrap: anywhere; }
+.lb-workflow-report[hidden] { display: none; }
+.lb-workflow-report h2 { font-size: 1.15rem; margin: 0 0 .65rem; }
+.lb-workflow-report h3 { font-size: .95rem; margin: 1rem 0 .5rem; }
+.lb-workflow-report p { margin: .35rem 0 .6rem; line-height: 1.5; }
+.lb-workflow-report .lz-quality-item { padding: .85rem; margin: .6rem 0; border: 1px solid #c9c6d4; border-radius: .65rem; background: #fff; color: #29243c; }
+.lb-workflow-report .lz-quality-required { border-inline-start: 4px solid #a52b38; }
+.lb-workflow-report .lz-quality-block { color: #922735; font-weight: 600; }
+.lb-workflow-report .lz-quality-ok { color: #14633e; font-weight: 600; }
+.lb-workflow-report button { margin: .25rem .35rem .25rem 0; white-space: normal; text-align: start; }
+.lb-workflow-report button:focus-visible { outline: 3px solid #4f35bc; outline-offset: 3px; }
+
+/* Client brand manual */
+.pf-brand-manual { min-width:0; border:1px solid #c9c6d4; border-radius:12px; padding:16px; display:grid; gap:12px; }
+.pf-brand-manual legend { float:none; width:auto; font-size:1rem; font-weight:650; padding:0 6px; margin:0; }
+.pf-brand-manual input[type=file] { width:100%; min-width:0; }
+.pf-brand-manual [data-pf-brand-results] { display:grid; gap:10px; min-width:0; }
+.pf-brand-manual h3 { font-size:.95rem; margin:8px 0 0; }
+.pf-brand-choice { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; overflow-wrap:anywhere; }
+.pf-brand-choice button { white-space:normal; max-width:100%; }
+.pf-brand-swatch { width:32px; height:32px; border:1px solid #777; border-radius:5px; flex:none; }
+.pf-brand-candidate { width:100px; max-height:80px; object-fit:contain; background:#eee; border:1px solid #999; }
+
+/* Quality results no longer reserve a right column. */
+.lb-qa-below { min-width:0; margin-top:16px; }
+.lb-qa-below:has(.lb-qa[hidden]) { display:none; }
+
+
+/* Editor only: elevate the entire active section above adjacent stacking
+   contexts (including decorative section dividers and sticky navigation).
+   A high z-index on the toolbar alone cannot escape its parent's context. */
+.landing-page.has-tools > .mq-block:is(:hover, :focus-within, .lp-flash):has(> .lp-tools) {
+  z-index: 1050;
+  overflow: visible;
+}
+.landing-page.has-tools > .mq-block:has(> .lp-tools:focus-within) {
+  z-index: 1051;
+}
+.landing-page.has-tools > .mq-block > .lp-tools {
+  z-index: 1070;
+}
+/* Touch users have no persistent hover: keep each control inside its section. */
+@media (hover: none) {
+  .landing-page.has-tools > .mq-block > .lp-tools {
+    bottom: 8px;
+    transform: translateX(-50%);
+  }
+}
