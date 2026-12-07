@@ -66,4 +66,4 @@ Sitemap: https://www.lanzate.com.ar/negocios/sitemap.xml
 ROBOTS
 
 # Renovar también CSS y JS de la interfaz tras las correcciones.
-find public/negocios -type f -name '*.html' -exec sed -Ei 's#((css/main\\.css|js/main\\.js))(\\?v=[^"]*)?"#\\1?v=20261207sprint"#g' {} +
+find public/negocios -type f -name '*.html' -exec sed -Ei 's#((css/main\.css|js/main\.js))(\?v=[^"]*)?"#\1?v=20261207sprint"#g' {} +
