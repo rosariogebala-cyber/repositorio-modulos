@@ -26,3 +26,26 @@ done
 test -s public/site_demo/index.html
 test -s public/site_demo/js/main.js
 test -s public/site_demo/css/main.css
+
+# Publicar Lanzate Negocios desde su repositorio comercial (versión auditada).
+# Se mantiene /site_demo/ intacto; el sitio comercial no requiere llamadas
+# al repositorio durante las visitas y no altera el panel ni sus datos.
+negocios_tmp="$commercial_tmp/negocios"
+mkdir -p "$negocios_tmp"
+curl -fsSL --retry 3 -o "$negocios_tmp/site.tar.gz" https://codeload.github.com/rosariogebala-cyber/lanzate/tar.gz/ebc62186820766d02b8a4221242a462433b9374b
+tar -xzf "$negocios_tmp/site.tar.gz" -C "$negocios_tmp" --strip-components=1
+mkdir -p public/negocios
+for file in "$negocios_tmp"/*.html "$negocios_tmp"/sitemap.xml; do
+  cp "$file" public/negocios/
+done
+for dir in css js img assets fonts vendor rubros proyectos; do
+  if [ -d "$negocios_tmp/$dir" ]; then cp -R "$negocios_tmp/$dir" public/negocios/; fi
+done
+# Adaptar URLs canónicas, redes sociales y sitemap al nuevo dominio.
+find public/negocios -type f \( -name '*.html' -o -name '*.xml' \) -exec sed -i 's|https://rosariogebala-cyber.github.io/lanzate/|https://www.lanzate.com.ar/negocios/|g;s|<base href="/lanzate/">|<base href="/negocios/">|g' {} +
+test -s public/negocios/index.html
+test -s public/negocios/js/main.js
+test -s public/negocios/css/main.css
+test -s public/negocios/rubros/barberias/index.html
+test -s public/negocios/proyectos/portal-pilates/index.html
+grep -q 'www.lanzate.com.ar/negocios/' public/negocios/index.html
