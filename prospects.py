@@ -131,6 +131,20 @@ def update(s, prospect_id, payload):
         return row
 
 
+def link_demo(s, prospect_id, client_id, nombre):
+    """Anota en el posible cliente la demo armada para él (cliente demo) y lo deja en el historial."""
+    with s._lock:
+        data = load(s)
+        row = find(s, data, prospect_id)
+        row["demo_cliente_id"] = int(client_id)
+        row.setdefault("acciones", []).insert(0, {"fecha": date.today().isoformat(), "tipo": "nota",
+                                                  "texto": "Se armó una demo: «%s» (Mis demos)." % nombre[:120], "creado": s.now_ms()})
+        del row["acciones"][MAX_ACCIONES:]
+        row["actualizado"] = s.now_ms()
+        save(s, data)
+        return row
+
+
 def delete(s, prospect_id):
     with s._lock:
         data = load(s)

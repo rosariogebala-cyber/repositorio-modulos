@@ -404,6 +404,7 @@
         '<button type="button" data-act="up" aria-label="Subir ' + escapeHtml(m.group) + '"' + (noUp ? " disabled" : "") + '><i class="bi bi-arrow-up"></i></button>' +
         '<button type="button" data-act="down" aria-label="Bajar ' + escapeHtml(m.group) + '"' + (noDown ? " disabled" : "") + '><i class="bi bi-arrow-down"></i></button>' +
         '<button type="button" data-act="dup" title="Duplicar" aria-label="Duplicar ' + escapeHtml(m.group) + '"' + (pin ? " disabled" : "") + '><i class="bi bi-copy"></i></button>' +
+        (ai && ai.configurada && !pin ? '<button type="button" data-act="ai" title="Pedir un cambio con IA" aria-label="Pedir un cambio con IA en ' + escapeHtml(m.group) + '"><i class="bi bi-stars"></i></button>' : "") +
         '<button type="button" data-act="remove" title="Quitar" aria-label="Quitar ' + escapeHtml(m.group) + '"><i class="bi bi-trash3"></i></button>' +
         "</span>";
       li.addEventListener("click", function (e) {
@@ -411,6 +412,7 @@
         if (!btn) return;
         var act = btn.getAttribute("data-act");
         if (act === "width") { setWidth(i, btn.getAttribute("data-value")); return; }
+        if (act === "ai") { openSectionAi(i); return; }
         moduleAction(i, act);
       });
       orderList.appendChild(li);
@@ -3469,11 +3471,17 @@
   var aiUndo = null;
 
   function loadAi() {
-    api("GET", "/api/ia").then(function (data) { ai = data; renderAi(); }, function () { ai = null; renderAi(); });
+    api("GET", "/api/ia").then(function (data) { ai = data; renderAi(); renderOrder(); }, function () { ai = null; renderAi(); });
   }
 
   function renderAi() {
     aiBar.hidden = !ai;
+    var uso = ai && ai.uso;
+    if (uso && uso.aviso && !renderAi.warned && !msg.textContent) {
+      renderAi.warned = true;
+      say(uso.bloqueada ? "Se llegó al tope de IA del mes (" + uso.limite + " pedidos). Lo demás del constructor funciona igual." :
+        "Ya se usó " + Math.round(100 * uso.usadas / uso.limite) + " % del tope de IA del mes (" + uso.usadas + " de " + uso.limite + " pedidos).", "warn");
+    }
     aiTextsBtn.hidden = !ai || !state.items.length;
     renderQaAi();
   }
@@ -3650,6 +3658,94 @@
         say("La IA eligió los módulos pero no pudo escribir los textos. Probá «Escribir con IA» en la vista previa.", "warn", { act: "ia-undo", text: "Deshacer" });
       }
     });
+  }
+
+  /* Editor con IA por sección: pedido en lenguaje natural → antes y después → se aplica solo lo elegido. */
+  var sectionAiDialog = null;
+  function openSectionAi(index) {
+    var it = state.items[index];
+    if (!it || !byId[it.id]) return;
+    if (!currentClient()) { say("Elegí el cliente primero: la IA escribe para su negocio.", "warn"); return; }
+    var name = byId[it.id].group;
+    var textos = aiTextList().filter(function (t) { return t.id.split(".")[0] === String(index); });
+    if (!textos.length) { say("La sección «" + name + "» no tiene textos para cambiar, o la vista previa todavía está cargando.", "warn"); return; }
+    if (!sectionAiDialog) {
+      sectionAiDialog = document.createElement("dialog");
+      sectionAiDialog.className = "lb-dialog lb-ia-dialog lb-section-ai";
+      sectionAiDialog.setAttribute("aria-labelledby", "lbSectionAiTitle");
+      sectionAiDialog.innerHTML = '<form method="dialog"><div class="lb-dialog-head"><div><h2 id="lbSectionAiTitle"></h2>' +
+        '<p>Contale a la IA qué querés cambiar. Vas a ver el antes y el después, y se aplica solo lo que marques.</p></div>' +
+        '<button class="lb-dialog-close" type="button" data-close aria-label="Cerrar"><i class="bi bi-x-lg"></i></button></div>' +
+        '<label class="lb-label" for="lbSectionAiAsk">Pedido</label><textarea class="lb-input" id="lbSectionAiAsk" rows="3" maxlength="600" placeholder="Ej.: más corto y más cálido; mencioná que atendemos con turno"></textarea>' +
+        '<div class="lb-section-ai-diff" data-diff></div><p class="lb-msg" role="status" aria-live="polite" data-msg></p>' +
+        '<div class="lb-ia-foot"><button class="btn-nx-outline btn-sm" type="button" data-ask><i class="bi bi-stars"></i> Proponer cambios</button> ' +
+        '<button class="btn-nx btn-sm" type="button" data-apply hidden>Aplicar lo marcado</button></div></form>';
+      document.body.appendChild(sectionAiDialog);
+      sectionAiDialog.querySelector("[data-close]").onclick = function () { sectionAiDialog.close(); };
+    }
+    var d = sectionAiDialog;
+    var ask = d.querySelector("#lbSectionAiAsk");
+    var diff = d.querySelector("[data-diff]");
+    var msgEl = d.querySelector("[data-msg]");
+    var apply = d.querySelector("[data-apply]");
+    d.querySelector("#lbSectionAiTitle").textContent = "Cambiar «" + name + "» con IA";
+    diff.replaceChildren();
+    msgEl.textContent = "";
+    apply.hidden = true;
+    var proposal = [];
+    d.querySelector("[data-ask]").onclick = function () {
+      var button = this;
+      if (ask.value.trim().length < 3) { msgEl.textContent = "Escribí qué querés cambiar."; ask.focus(); return; }
+      button.disabled = true;
+      msgEl.textContent = "La IA está proponiendo cambios…";
+      api("POST", "/api/ia", { tarea: "seccion", cliente: aiClient(), seccion: name, pedido: ask.value.trim(), textos: textos }).then(function (data) {
+        proposal = data.textos.filter(function (t) {
+          var before = textos.find(function (x) { return x.id === t.id; });
+          return before && before.actual !== t.texto;
+        });
+        diff.replaceChildren();
+        msgEl.textContent = proposal.length ? "Marcá los cambios que querés aplicar." : "La IA no propuso cambios. Probá con otro pedido.";
+        proposal.forEach(function (t, n) {
+          var before = textos.find(function (x) { return x.id === t.id; });
+          var row = document.createElement("label");
+          row.className = "lb-section-ai-row";
+          row.innerHTML = '<input type="checkbox" checked data-n="' + n + '"><span><small>' + escapeHtml(before.tipo) + '</small>' +
+            '<del>' + escapeHtml(before.actual) + '</del><ins>' + escapeHtml(t.texto.replace(/\*/g, "")) + '</ins></span>';
+          diff.appendChild(row);
+        });
+        apply.hidden = !proposal.length;
+        if (ai && ai.uso) ai.uso.usadas++;
+      }).catch(function (err) { msgEl.textContent = err.message; })
+        .finally(function () { button.disabled = false; });
+    };
+    apply.onclick = function () {
+      var doc = frameDoc();
+      var sections = doc ? doc.querySelectorAll("body > section.mq-block") : [];
+      var prev = JSON.stringify(state.items);
+      var count = 0;
+      diff.querySelectorAll("input[data-n]").forEach(function (box) {
+        if (!box.checked) return;
+        var t = proposal[Number(box.getAttribute("data-n"))];
+        var key = t.id.split(".")[1];
+        var el = sections[index] && sections[index].querySelector('[data-lb-t="' + key + '"]');
+        if (!el) return;
+        var html = aiHtml(el, t.texto);
+        it.textos = it.textos || {};
+        if (html === originalText(it, key)) delete it.textos[key]; else it.textos[key] = html;
+        if (!Object.keys(it.textos).length) delete it.textos;
+        count++;
+      });
+      d.close();
+      if (!count) return;
+      aiUndo = prev;
+      renderMode();
+      renderOrder();
+      renderPreview();
+      saveDraft();
+      say("Se aplicaron " + count + (count === 1 ? " cambio" : " cambios") + " en «" + name + "».", "ok", { act: "ia-undo", text: "Deshacer" });
+    };
+    d.showModal();
+    ask.focus();
   }
 
   /* IA: arreglar los errores de calidad que se pueden resolver solos */
@@ -4873,7 +4969,7 @@
     busy = true;
     renderMode();
     say((editing ? "Guardando «" : "Creando «") + body.nombre + "»…");
-    (clientMode()
+    return (clientMode()
       ? (editing ? api("PUT", "/api/landings/" + state.landingId, payload) : api("POST", "/api/landings", payload))
       : (editing ? api("PUT", "/api/landings/" + state.landingId + "/borrador", payload) : api("POST", "/api/borradores", payload)))
       .then(function (data) {
@@ -4934,7 +5030,7 @@
   }
 
   /* Demo desde una URL (demo-url.js): aplica la plantilla ya completada con los datos del comercio al cliente demo recién creado. */
-  function applyDemo(choice, clienteId) {
+  function applyDemo(choice, clienteId, combo) {
     return loadClients().then(function () {
       var client = clients.find(function (c) { return c.id === clienteId; });
       var items = client && categoryTemplateItems(choice, client);
@@ -4945,9 +5041,21 @@
       state.items = items;
       state.ignorados = [];
       state.colores = inheritClientBrand(currentClient(), suggestedStyleColors(templateStyle(choice), choice.font));
+      if (combo) {
+        var tipografia = state.colores.tipografia;
+        applyCombo(Object.assign({ marca: normalizeHex(client.color_primario) || state.colores.marca }, combo));
+        state.colores.tipografia = tipografia;
+        paletteUndo = [];
+      }
+      /* Plan: el más chico que alcance para las secciones de la demo, así se guarda sola en Mis demos. */
+      var count = countPlanSections(state.items);
+      var plans = landingPlans.slice().sort(function (a, b) { return (a.secciones || 0) - (b.secciones || 0); });
+      var fit = plans.find(function (p) { return (p.secciones || 0) >= count; }) || plans[plans.length - 1];
+      if (fit) { state.planId = fit.id; landingPlanSelect.value = fit.id; }
       update();
       showTab("order");
       if (landingEditor.hidden) showLandingEditor(true);
+      return createLanding();
     });
   }
 
@@ -5200,6 +5308,23 @@
     var errors = report.errores || [], warnings = report.advertencias || [];
     workflowText(workflowReport, "h2", "Control de calidad");
     workflowText(workflowReport, "p", errors.length ? "Hay correcciones obligatorias antes de aprobar." : "Sin errores bloqueantes detectados en el borrador guardado.", errors.length ? "lz-quality-block" : "lz-quality-ok");
+    if (report.puntajes) {
+      var scoreBox = document.createElement("div");
+      scoreBox.className = "lz-score";
+      var total = document.createElement("p");
+      total.className = "lz-score-total is-" + (report.puntaje >= 85 ? "ok" : report.puntaje >= 70 ? "mid" : "low");
+      total.innerHTML = "<b>" + report.puntaje + "</b><span>/100 · " + (report.puntaje >= 85 ? "Lista para revisar" : report.puntaje >= 70 ? "Con mejoras pendientes" : "Hay que corregir antes de publicar") + "</span>";
+      scoreBox.appendChild(total);
+      report.puntajes.forEach(function (row) {
+        var line = document.createElement("div");
+        line.className = "lz-score-row";
+        line.innerHTML = '<span>' + escapeHtml(row.categoria) + '</span><span class="lz-score-bar"><i style="width:' + row.puntaje + '%" class="is-' +
+          (row.puntaje >= 85 ? "ok" : row.puntaje >= 70 ? "mid" : "low") + '"></i></span><b>' + row.puntaje + "</b>";
+        line.title = row.errores + " obligatorias · " + row.advertencias + " recomendadas";
+        scoreBox.appendChild(line);
+      });
+      workflowReport.appendChild(scoreBox);
+    }
     workflowText(workflowReport, "p", "Plan " + (report.plan || "Sin definir") + " · " + report.secciones + "/" + report.limite + " secciones de contenido. " + (report.secciones > report.limite ? "Requiere aprobación de adicionales." : "Dentro del cupo."));
     function group(title, entries, mandatory) {
       workflowText(workflowReport, "h3", title + " (" + entries.length + ")");
@@ -5573,7 +5698,8 @@
     renderSaved();
     loadAi();
     document.dispatchEvent(new CustomEvent("lanzate:constructor-ready", { detail: {
-      categories: LANDING_CATEGORIES, api: api, say: say, applyDemo: applyDemo
+      categories: LANDING_CATEGORIES, api: api, say: say, applyDemo: applyDemo,
+      saved: function () { return !!state.landingId && !isDirty(); }
     } }));
   }).catch(function () {
     templateStart.querySelector("[data-template-status]").textContent = "No se pudieron cargar las plantillas. Volvé a cargar la página para reintentar.";

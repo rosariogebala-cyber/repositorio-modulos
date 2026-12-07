@@ -246,6 +246,35 @@ def discard(s, landing_id, data):
     return {"ok": True, "borrador_estado": "sin_borrador", "id": landing_id}
 
 
+SCORE_CATEGORIES = (
+    ("Accesibilidad", r"(?i)\balt\b|etiqueta accesible|lectores de pantalla|contraste|encabezado|h1|idioma"),
+    ("SEO", r"(?i)\bseo\b|descripci[oó]n|t[ií]tulo de la p[aá]gina|meta"),
+    ("Rendimiento", r"(?i)dimensiones|carga diferida|\b1 mb\b|peso|lcp|cls"),
+    ("Conversión", r"(?i)contacto|whatsapp|bot[oó]n|enlaces? sin destino|formulario"),
+    ("Plan", r"(?i)\bplan\b|secciones adicionales"),
+)
+SCORE_DEFAULT = "Contenido"
+
+
+def score(errors, warnings):
+    """Puntaje de 0 a 100 por categoría: cada error obligatorio resta 35 y cada mejora recomendada, 10.
+    Es una guía para priorizar, no una certificación."""
+    table = {name: {"categoria": name, "errores": 0, "advertencias": 0} for name, _ in SCORE_CATEGORIES}
+    table[SCORE_DEFAULT] = {"categoria": SCORE_DEFAULT, "errores": 0, "advertencias": 0}
+    for kind, issues in (("errores", errors), ("advertencias", warnings)):
+        for issue in issues:
+            name = next((n for n, pattern in SCORE_CATEGORIES if re.search(pattern, issue)), SCORE_DEFAULT)
+            table[name][kind] += 1
+    rows = []
+    for row in table.values():
+        row["puntaje"] = max(0, 100 - 35 * row["errores"] - 10 * row["advertencias"])
+        rows.append(row)
+    total = round(sum(r["puntaje"] for r in rows) / len(rows))
+    if errors:
+        total = min(total, 69)  # con correcciones obligatorias nunca queda «bien»
+    return total, rows
+
+
 def qa_summary(s, landing_id):
     draft = read(s, landing_id)
     if not draft:
@@ -268,7 +297,9 @@ def qa_summary(s, landing_id):
     html = content.get("html") or ""
     if len(html.encode("utf-8")) > 1_000_000:
         warnings.append("El documento HTML supera 1 MB; revisá imágenes incrustadas y peso de página.")
+    total, categories = score(errors, warnings)
     return {"apto_para_revision": not errors, "errores": errors, "advertencias": warnings,
+            "puntaje": total, "puntajes": categories,
             "plan": plan.get("nombre") if plan else "",
             "secciones": sections, "limite": int(plan.get("secciones") or 0) if plan else 0,
             "extras_aprobados": bool(draft.get("extras_aprobados")),

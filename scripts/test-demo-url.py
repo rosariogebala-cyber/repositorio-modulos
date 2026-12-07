@@ -143,6 +143,15 @@ class FakeServer:
     def __init__(self):
         self.created = None
 
+    def read_data(self, key, default):
+        return list(getattr(self, "existing", []))
+
+    def client_type(self, row):
+        return row.get("tipo_cliente", "real")
+
+    def get_client(self, client_id):
+        return {"id": client_id, "reused": True}
+
     def legal_url(self, value):
         return value if re.match(r"^https?://[^\s/]+\.", value or "") else ""
 
@@ -172,6 +181,13 @@ class CreateClient(unittest.TestCase):
         s = FakeServer()
         d.create_client(s, {"nombre": "Lola", "whatsapp": "+54 9 11 5555-0000"})
         self.assertEqual(s.created["telefono"], "+5491155550000")
+
+    def test_reuses_existing_demo_with_same_name(self):
+        s = FakeServer()
+        s.existing = [{"id": 3, "nombre": "Lanzate Studio", "tipo_cliente": "demo"}]
+        client = d.create_client(s, {"nombre": "lanzate studio"})
+        self.assertEqual(client, {"id": 3, "reused": True})
+        self.assertIsNone(s.created)
 
     def test_name_is_required(self):
         with self.assertRaises(FakeServer.ApiError):

@@ -17,11 +17,13 @@ import json
 import re
 import socket
 import ssl
+import time
 from datetime import date
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 TIMEOUT = 8
+TOTAL_TIME = 15
 MAX_BYTES = 1_500_000
 MAX_IMAGE = 600_000
 MAX_REDIRECTS = 3
@@ -134,6 +136,7 @@ class _HTTPS(http.client.HTTPSConnection):
 def fetch(url, accept=HTML_TYPES, limit=MAX_BYTES):
     """GET acotado. Devuelve (url_final, content_type, bytes). Valida cada salto de redirección."""
     current = url
+    deadline = time.monotonic() + TOTAL_TIME
     for _ in range(MAX_REDIRECTS + 1):
         current, parts = check_url(current)
         cls = _HTTPS if parts.scheme.lower() == "https" else _HTTP
@@ -161,9 +164,17 @@ def fetch(url, accept=HTML_TYPES, limit=MAX_BYTES):
             length = res.getheader("Content-Length")
             if length and length.isdigit() and int(length) > limit:
                 raise FetchError("La página es demasiado grande para leerla.")
-            body = res.read(limit + 1)
-            if len(body) > limit:
-                body = body[:limit]
+            # Tope de tiempo total, no solo por lectura: una web que manda de a poco no puede colgar el pedido.
+            chunks, size = [], 0
+            while size <= limit:
+                if time.monotonic() > deadline:
+                    raise FetchError("La web tardó demasiado en responder.")
+                chunk = res.read(min(65536, limit + 1 - size))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                size += len(chunk)
+            body = b"".join(chunks)[:limit]
             return current, (res.getheader("Content-Type") or ctype), body
         except FetchError:
             raise
@@ -742,6 +753,13 @@ def create_client(s, payload):
             values["logo_modo"] = "imagen-texto"
         else:
             values.pop("logo_data")
+    # Si ya hay una demo con ese nombre, se usa esa (evita clientes repetidos al reintentar).
+    existing = next((c for c in s.read_data("clientes", []) if s.client_type(c) == "demo"
+                     and c.get("nombre", "").casefold() == nombre.casefold()), None)
+    if existing:
+        client = s.get_client(existing["id"])
+        link_prospect(s, payload.get("prospecto_id"), client, nombre)
+        return client
     try:
         client = s.create_client(values)
     except s.ApiError:
@@ -750,11 +768,14 @@ def create_client(s, payload):
         values.pop("logo_data")
         values.pop("logo_modo", None)
         client = s.create_client(values)
-    prospect = payload.get("prospecto_id")
+    link_prospect(s, payload.get("prospecto_id"), client, nombre)
+    return client
+
+
+def link_prospect(s, prospect, client, nombre):
     if isinstance(prospect, int) and prospect > 0:
         import prospects
         try:
-            prospects.add_action(s, prospect, {"tipo": "nota", "texto": "Se armó una demo: «%s» (Mis demos)." % nombre})
+            prospects.link_demo(s, prospect, client["id"], nombre)
         except s.ApiError:
             pass
-    return client
