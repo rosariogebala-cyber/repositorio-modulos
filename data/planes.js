@@ -1,4 +1,4 @@
-/* Planes sincronizados con Lanzate_site/js/config.js. Los contratos existentes deben respetarse. */
+/* Planes. Se copian solos desde Lanzate_site/js/config.js: editalos allá. */
 window.LANZATE_PLANES = {
   "planes": [
     {

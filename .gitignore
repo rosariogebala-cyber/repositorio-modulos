@@ -17,3 +17,6 @@ pedidos/
 
 # Dependencias de Node de scripts/ (armador en Node)
 node_modules/
+
+# Portfolio de marcas reales: queda solo en la Mac de Ro
+portfolio/
