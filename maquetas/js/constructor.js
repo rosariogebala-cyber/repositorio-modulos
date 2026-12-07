@@ -4873,7 +4873,7 @@
     busy = true;
     renderMode();
     say((editing ? "Guardando «" : "Creando «") + body.nombre + "»…");
-    (clientMode()
+    return (clientMode()
       ? (editing ? api("PUT", "/api/landings/" + state.landingId, payload) : api("POST", "/api/landings", payload))
       : (editing ? api("PUT", "/api/landings/" + state.landingId + "/borrador", payload) : api("POST", "/api/borradores", payload)))
       .then(function (data) {
@@ -4945,9 +4945,15 @@
       state.items = items;
       state.ignorados = [];
       state.colores = inheritClientBrand(currentClient(), suggestedStyleColors(templateStyle(choice), choice.font));
+      /* Plan: el más chico que alcance para las secciones de la demo, así se guarda sola en Mis demos. */
+      var count = countPlanSections(state.items);
+      var plans = landingPlans.slice().sort(function (a, b) { return (a.secciones || 0) - (b.secciones || 0); });
+      var fit = plans.find(function (p) { return (p.secciones || 0) >= count; }) || plans[plans.length - 1];
+      if (fit) { state.planId = fit.id; landingPlanSelect.value = fit.id; }
       update();
       showTab("order");
       if (landingEditor.hidden) showLandingEditor(true);
+      return createLanding();
     });
   }
 
@@ -5573,7 +5579,8 @@
     renderSaved();
     loadAi();
     document.dispatchEvent(new CustomEvent("lanzate:constructor-ready", { detail: {
-      categories: LANDING_CATEGORIES, api: api, say: say, applyDemo: applyDemo
+      categories: LANDING_CATEGORIES, api: api, say: say, applyDemo: applyDemo,
+      saved: function () { return !!state.landingId && !isDirty(); }
     } }));
   }).catch(function () {
     templateStart.querySelector("[data-template-status]").textContent = "No se pudieron cargar las plantillas. Volvé a cargar la página para reintentar.";

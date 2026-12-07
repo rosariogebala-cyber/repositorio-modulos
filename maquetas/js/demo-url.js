@@ -7,7 +7,7 @@
   "use strict";
 
   /* Secciones que muestran datos inventados: testimonios, cifras, logos de clientes, equipo con nombres, precios y fechas. */
-  var FAKE_SECTIONS = /^(casos-exito|resenas-google|cifras|marcas|equipo|lista-precios|agenda)-/;
+  var FAKE_SECTIONS = /^(casos-exito|resenas-google|cifras|marcas|equipo|lista-precios|agenda|antes-despues|linea-tiempo|video-destacado)-/;
   var SERVICE_SECTIONS = /^(servicios-productos|productos|beneficios)-/;
   var NUMBERS = /\d|\$|USD|★/;
   var GENERIC_ACTION = "Consultanos";
@@ -71,12 +71,26 @@
     return parts.slice(0, 3).join("|");                       // sin precio (parte 4)
   }
 
-  /* Copia la plantilla y le pone los datos reales. Devuelve { choice, revisar, quitado }. */
-  function demoChoice(template, profile) {
+  var Rubros = typeof module !== "undefined" && module.exports ? require("./rubros.js") : root.LanzateRubros;
+
+  function cleanSection(section) {
+    if (NUMBERS.test(section.title || "")) section.title = section.nav || "";
+    if (section.lead && NUMBERS.test(section.lead)) delete section.lead;
+    if (section.body) section.body = section.body.filter(function (p) { return !NUMBERS.test(p); });
+    if (section.bullets) section.bullets = section.bullets.filter(function (b) { return !NUMBERS.test(b); });
+    if (section.items) section.items = section.items.map(cleanItem).filter(function (item) { return item !== null; });
+    if (section.services) section.services = section.services.filter(function (s) { return !NUMBERS.test(s); });
+    return section;
+  }
+
+  /* Copia la plantilla (para el estilo: navegación, portada, footer, letra y variantes) y arma las secciones
+     según las reglas del rubro y los datos reales. Devuelve { choice, revisar, quitado, estructura }. */
+  function demoChoice(template, profile, categoryId) {
     var choice = JSON.parse(JSON.stringify(template));
     var revisar = [];
     var quitado = [];
     var services = (profile.servicios || []).filter(Boolean).slice(0, 6);
+    var plan = Rubros.plan(categoryId || "servicios", template, profile);
     choice.name = profile.nombre || choice.name;
 
     if (profile.descripcion) choice.lead = firstSentence(profile.descripcion, 170);
@@ -87,7 +101,6 @@
     if (NUMBERS.test(choice.title)) choice.title = profile.nombre;
     revisar.push("Título de la portada («" + choice.title.replace(/\*/g, "") + "»): sugerido por la plantilla.");
     if (choice.hero === "datos") choice.hero = "media";   // la portada con cifras mostraría números inventados
-    choice.action = clean(choice.action) || GENERIC_ACTION;
     choice.closing = clean(choice.closing) || "¿Hablamos?";
     var before = (choice.highlights || []).length;
     choice.highlights = (choice.highlights || []).filter(function (h) { return !NUMBERS.test(h); });
@@ -97,35 +110,45 @@
     delete choice.quotes;
     delete choice.orgs;
 
-    var usedServices = false;
-    choice.sections = choice.sections.filter(function (section) {
-      if (!FAKE_SECTIONS.test(section.m)) return true;
-      quitado.push((section.nav || section.title || section.m).replace(/\*/g, "") + " (" + section.m.replace(/-[^-]+$/, "").replace(/-/g, " ") + ")");
-      return false;
-    }).map(function (section) {
-      if (NUMBERS.test(section.title || "")) section.title = section.nav || "";
-      if (section.lead && NUMBERS.test(section.lead)) delete section.lead;
-      if (section.body) section.body = section.body.filter(function (p) { return !NUMBERS.test(p); });
-      if (section.bullets) section.bullets = section.bullets.filter(function (b) { return !NUMBERS.test(b); });
-      if (section.items) section.items = section.items.map(cleanItem).filter(function (item) { return item !== null; });
-      if (section.services && services.length) section.services = services.slice(0, 4);
-      else if (section.services) section.services = section.services.filter(function (s) { return !NUMBERS.test(s); });
-      if (!usedServices && services.length >= 2 && SERVICE_SECTIONS.test(section.m)) {
-        usedServices = true;
-        section.items = services.map(function (name) { return name + "|" + GENERIC_ANSWER; });
-        section.bullets = services.slice();
-        revisar.push("«" + (section.nav || "Servicios") + "»: nombres tomados de la web; las descripciones son genéricas.");
+    choice.sections = plan.secciones.map(function (entry) {
+      var g = entry.grupo;
+      var meta = Rubros.MODULOS[g] || {};
+      var section = entry.seccion ? cleanSection(JSON.parse(JSON.stringify(entry.seccion))) :
+        { m: g + "-media", nav: meta.nombre, title: Rubros.TITULOS[g] || meta.nombre || "" };
+      var label = section.nav || meta.nombre || g;
+      if (meta.tipo === "oferta") {
+        section.nav = plan.ofertaNombre;
+        label = plan.ofertaNombre;
+        if (services.length >= 2) {
+          section.items = services.map(function (name) { return name + "|" + GENERIC_ANSWER; });
+          section.bullets = services.slice();
+          revisar.push("«" + label + "»: nombres tomados de la fuente; las descripciones son genéricas.");
+        } else revisar.push("«" + label + "»: textos de ejemplo. Completá con los servicios reales.");
+        if (meta.nota) revisar.push(meta.nota);
+      } else if (!entry.seccion) {
+        if (g === "proceso") section.items = plan.proceso.slice();
+        if (g === "preguntas-frecuentes") section.items = plan.preguntas.slice();
+        if (g === "beneficios") section.items = plan.beneficios.slice();
+        if (g === "quienes-somos" && profile.descripcion) section.lead = firstSentence(profile.descripcion, 220);
+        if (g === "llamado") section.title = choice.closing;
+        revisar.push("«" + label + "»: textos sugeridos para el objetivo «" + plan.objetivoNombre.toLowerCase() + "».");
       } else {
-        revisar.push("«" + String(section.nav || section.title || section.m).replace(/\*/g, "") + "»: textos de ejemplo de la plantilla.");
+        revisar.push("«" + String(label).replace(/\*/g, "") + "»: textos de ejemplo de la plantilla.");
       }
+      if (section.services) section.services = services.length ? services.slice(0, 4) : section.services;
+      if (g === "reserva-turno" && !section.services && services.length) section.services = services.slice(0, 4);
+      if (meta.nota && meta.tipo !== "oferta") revisar.push(meta.nota);
       return section;
     });
-    if (choice.target && !choice.sections.some(function (s) { return s.m.indexOf(choice.target) === 0; })) {
-      delete choice.target;            // el botón llevaba a una sección quitada (por ejemplo, la carta con precios)
-      choice.action = GENERIC_ACTION;
-    }
+    plan.omitidas.forEach(function (o) { quitado.push(o.motivo); });
+    choice.target = plan.destino;
+    choice.action = plan.accion;
     revisar.push("Fotos: son de la plantilla. Reemplazalas por las del comercio antes de mostrar la demo.");
-    return { choice: choice, revisar: revisar, quitado: quitado };
+    return {
+      choice: choice, revisar: revisar, quitado: quitado,
+      estructura: { objetivo: plan.objetivoNombre, accion: plan.accion,
+        secciones: choice.sections.map(function (s) { var g = Rubros.group(s.m); return s.nav || (Rubros.MODULOS[g] || {}).nombre || g; }) }
+    };
   }
 
   var api = { detectRubro: detectRubro, pickTemplate: pickTemplate, demoChoice: demoChoice, FAKE_SECTIONS: FAKE_SECTIONS };
@@ -165,7 +188,7 @@
       '<button class="lb-dialog-close" type="button" data-close aria-label="Cerrar"><i class="bi bi-x-lg"></i></button></div>' +
       '<ul class="lb-demo-warn" data-warn></ul><div class="lb-demo-grid" data-fields></div>' +
       '<label class="lb-label lb-label-gap" for="lbDemoRubro">Rubro</label><select class="lb-input" id="lbDemoRubro" name="rubro"></select><small class="lb-demo-src" data-rubro-note></small>' +
-      '<label class="lb-label lb-label-gap" for="lbDemoTpl">Plantilla</label><select class="lb-input" id="lbDemoTpl" name="plantilla"></select>' +
+      '<label class="lb-label lb-label-gap" for="lbDemoTpl">Plantilla</label><select class="lb-input" id="lbDemoTpl" name="plantilla"></select><p class="lb-demo-structure" data-structure aria-live="polite"></p>' +
       '<label class="lb-label lb-label-gap" for="lbDemoServ">Servicios o productos (uno por línea)</label><textarea class="lb-input" id="lbDemoServ" name="servicios" rows="4"></textarea><small class="lb-demo-src" data-serv-src></small>' +
       '<div data-brand></div><p class="lb-msg" role="status" aria-live="polite" data-msg></p>' +
       '<div class="lb-ia-foot"><button class="btn-nx-outline btn-sm" type="button" data-back>Volver</button> <button class="btn-nx btn-sm" type="submit"><i class="bi bi-magic"></i> Armar demo</button></div></form>';
@@ -207,6 +230,25 @@
       select.value = String(pickTemplate(category, profile));
     }
 
+    function edits() {
+      var f = buildForm.elements;
+      var edited = Object.assign({}, profile);
+      FIELDS.forEach(function (field) { if (f[field[0]]) edited[field[0]] = f[field[0]].value.trim(); });
+      edited.servicios = f.servicios.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+      return edited;
+    }
+    function renderStructure() {
+      var box = dialog.querySelector("[data-structure]");
+      var category = categories.find(function (c) { return c.id === buildForm.elements.rubro.value; });
+      if (!category) { box.textContent = ""; return; }
+      var result = demoChoice(category.templates[Number(buildForm.elements.plantilla.value) || 0], edits(), category.id);
+      box.replaceChildren(
+        el("b", { text: "Objetivo: " + result.estructura.objetivo + "." }),
+        document.createTextNode(" Botón principal: «" + result.estructura.accion + "». Secciones: " + result.estructura.secciones.join(" · ") + "."),
+        result.quitado.length ? el("span", { class: "lb-demo-src", text: "No se incluye: " + result.quitado.join(" ") }) : null
+      );
+    }
+
     function showProfile() {
       var warn = dialog.querySelector("[data-warn]");
       warn.replaceChildren.apply(warn, (profile.avisos || []).map(function (text) { return el("li", { text: text }); }));
@@ -234,10 +276,13 @@
       note.textContent = detected.seguro ? "Detectado por palabras de la web. Cambialo si no corresponde." :
         detected.candidatos.length ? "No estamos seguros. Opciones posibles: " + detected.candidatos.map(function (c) { return c.nombre; }).join(", ") + "." :
         "No encontramos palabras del rubro: elegilo vos.";
-      rubro.onchange = function () { if (rubro.value) renderTemplates(); };
+      rubro.onchange = function () { if (rubro.value) renderTemplates(); renderStructure(); };
+      buildForm.elements.plantilla.onchange = renderStructure;
+      buildForm.oninput = function (event) { if (/^(direccion|telefono|whatsapp|email|servicios)$/.test(event.target.name)) renderStructure(); };
       if (rubro.value) renderTemplates(); else buildForm.elements.plantilla.replaceChildren(new Option("Primero elegí el rubro", ""));
 
       buildForm.elements.servicios.value = (profile.servicios || []).join("\n");
+      renderStructure();
       dialog.querySelector("[data-serv-src]").textContent = profile.fuentes && profile.fuentes.servicios ? "Fuente: " + profile.fuentes.servicios + ". Borrá lo que no sea un servicio." : "No encontrados. Podés escribirlos.";
 
       var brand = dialog.querySelector("[data-brand]");
@@ -262,10 +307,8 @@
       var f = buildForm.elements;
       var category = categories.find(function (c) { return c.id === f.rubro.value; });
       if (!category) { busy(buildForm, false, "Elegí el rubro."); return; }
-      var edited = Object.assign({}, profile);
-      FIELDS.forEach(function (field) { edited[field[0]] = f[field[0]].value.trim(); });
-      edited.servicios = f.servicios.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
-      var result = demoChoice(category.templates[Number(f.plantilla.value) || 0], edited);
+      var edited = edits();
+      var result = demoChoice(category.templates[Number(f.plantilla.value) || 0], edited, category.id);
       var payload = Object.assign({}, edited, {
         rubro: category.name, colores: f.usar_colores && f.usar_colores.checked ? profile.colores : [],
         usar_logo: !!(f.usar_logo && f.usar_logo.checked), prospecto_id: request && request.prospecto
@@ -277,9 +320,10 @@
         created = client;
         return C.applyDemo(result.choice, client.id).then(function () {
           dialog.close();
-          var text = "Demo armada para «" + client.nombre + "». Revisá antes de mostrarla: " + result.revisar.join(" ") +
+          if (!C.saved()) return; // el constructor ya mostró por qué no se pudo guardar
+          var text = "Demo armada y guardada en Mis demos para «" + client.nombre + "». Revisá antes de mostrarla: " + result.revisar.join(" ") +
             (result.quitado.length ? " Se quitaron secciones con datos inventados: " + result.quitado.join(", ") + "." : "") +
-            " Elegí el plan y guardá el borrador para que quede en Mis demos.";
+            "";
           C.say(text, "ok");
         });
       }).catch(function (err) { busy(buildForm, false, err.message); });

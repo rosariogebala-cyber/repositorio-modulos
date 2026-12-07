@@ -5107,3 +5107,5 @@ select.lb-input { appearance: none; padding-right: 38px; background: #fff url("d
 .lb-stripes i { flex: 1; }
 .lb-rhythm-btn { gap: 6px; }
 .lb-stripes i + i { border-top: 1px solid rgba(0, 0, 0, .06); }
+.lb-demo-structure { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: #f4f2ff; font-size: .85rem; color: #2f2a5a; }
+.lb-demo-structure .lb-demo-src { margin-top: 6px; }

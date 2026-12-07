@@ -754,7 +754,7 @@ def create_client(s, payload):
     if isinstance(prospect, int) and prospect > 0:
         import prospects
         try:
-            prospects.add_action(s, prospect, {"tipo": "nota", "texto": "Se armó una demo: «%s» (Mis demos)." % nombre})
+            prospects.link_demo(s, prospect, client["id"], nombre)
         except s.ApiError:
             pass
     return client
