@@ -6,7 +6,6 @@ rm -rf public
 mkdir public
 cp -R 404.html css js assets maquetas portal Proyectos public/
 cp index.html public/biblioteca.html
-cp prelanzamiento/index.html public/index.html
 mkdir -p public/data
 cp data/modules.js data/modules.json public/data/
 for page in constructor landings clientes cliente reglas; do
@@ -53,6 +52,35 @@ grep -q 'www.lanzate.com.ar/negocios/' public/negocios/index.html
 # Invalidar caché de los scripts de medición al cambiar su versión.
 find public/negocios -type f -name '*.html' -exec sed -Ei 's#(js/(config|medicion)\.js)(\?v=[^"]*)?"#\1?v=20261207sprint"#g' {} +
 
+
+# Studio is the public homepage. Keep its CSS/JS isolated from the platform.
+studio_tmp="$commercial_tmp/studio"
+mkdir -p "$studio_tmp"
+curl -fsSL --retry 3 -o "$studio_tmp/studio.tar.gz" https://codeload.github.com/rosariogebala-cyber/lanzate-studio/tar.gz/eb4804b1bf9e7a4ae3185b8241e59b1490b71aea
+tar -xzf "$studio_tmp/studio.tar.gz" -C "$studio_tmp" --strip-components=1
+cp "$studio_tmp/index.html" public/index.html
+mkdir -p public/studio-assets public/ads
+cp -R "$studio_tmp/css" "$studio_tmp/js" public/studio-assets/
+for dir in img emails maquetado; do
+  test ! -e "public/$dir"
+  cp -R "$studio_tmp/$dir" public/
+done
+cp -R "$studio_tmp/ads/demos" public/ads/
+# Only rewrite the homepage's stylesheet and script URLs. Anchor navigation,
+# demo iframes and linked images keep their original root-relative behavior.
+sed -i 's|href="css/|href="studio-assets/css/|g;s|src="js/|src="studio-assets/js/|g' public/index.html
+for file in studio-assets/css/styles.css studio-assets/css/studio.css studio-assets/js/config.js studio-assets/js/main.js studio-assets/js/studio.js studio-assets/js/stats.js img/hero-email.webp img/hero-ad.webp img/hero-landing.webp emails/zumbo-newsletter.html emails/volcan-promo.html emails/cometa-bienvenida.html maquetado/zumbo/index.html maquetado/zumbo/diseno.jpg ads/demos/volcan-plataformas/index.html ads/demos/rayo-penales/index.html ads/demos/cometa-runner/index.html ads/demos/pingui-ruleta/index.html ads/demos/tranvia-raspadita/index.html ads/demos/fruti-memory/index.html ads/demos/zumbo-banners/index.html ads/demos/tranvia-banners/index.html ads/demos/pingui-banners/index.html; do
+  test -s "public/$file"
+done
+grep -q 'Lanzate Studio' public/index.html
+grep -q 'www.lanzate.com.ar/negocios/' public/index.html
+cat > public/sitemap.xml <<'STUDIO_SITEMAP'
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://www.lanzate.com.ar/</loc></url>
+</urlset>
+STUDIO_SITEMAP
+
 # Robots del dominio: no sustituye la autenticación de zonas privadas.
 cat > public/robots.txt <<'ROBOTS'
 User-agent: *
@@ -62,6 +90,7 @@ Disallow: /api/
 Disallow: /data/
 Disallow: /pedidos/
 Disallow: /site_demo/
+Sitemap: https://www.lanzate.com.ar/sitemap.xml
 Sitemap: https://www.lanzate.com.ar/negocios/sitemap.xml
 ROBOTS
 
