@@ -31,6 +31,8 @@ class PlanConsistency(unittest.TestCase):
                                   p["enviosIlimitados"]),
                                  (initial, monthly, sections, sends, assisted, unlimited))
                 self.assertFalse(p["turnos"], "Los turnos a medida se cotizan aparte")
+                self.assertEqual(p["medicion"], key == "pro")
+                self.assertEqual(p["caracteristicas"]["Google Analytics, Tag Manager y Píxel de Meta"], key == "pro")
 
     def test_contador_biblioteca_y_recuento(self):
         source=(ROOT / "data/modules.js").read_text(encoding="utf-8")

@@ -968,7 +968,7 @@ def portal_home(client):
         "logo": logo_ref(client), "colores": [client.get("color_primario"), client.get("color_secundario")],
         "contacto": {k: client.get(k) or "" for k in ("contacto", "email", "telefono", "direccion", "horario", "sitio",
                                                      "instagram", "facebook", "linkedin")},
-        "medicion": {"incluida": True, "ga4": "", "gtm": "", "meta_pixel": False},
+        "medicion": {"incluida": bool(plan and plan.get("id") == "pro"), "ga4": "", "gtm": "", "meta_pixel": False},
         "plan": status, "plan_vence": client.get("plan_vence") or "",
         "plan_detalle": {k: plan.get(k) for k in ("nombre", "para", "mensual", "incluye", "secciones", "cambiosPorMes",
                                                   "enviosIlimitados", "cambiosAsistidos", "turnos", "medicion")} if plan else None,
