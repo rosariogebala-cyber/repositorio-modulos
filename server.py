@@ -645,8 +645,9 @@ DATA_FILES = {
 }
 DEFAULT_CONFIG = {
     "marca": "Lanzate",
-    "whatsapp": "5491166035111",
-    "email": "rosariogebala@gmail.com",
+    # El WhatsApp y el email de contacto viven en data/config.js, no en el código.
+    "whatsapp": "",
+    "email": "",
     "urlPublica": "https://rosariogebala-cyber.github.io/repositorio-modulos",
     "urlPanel": "https://lanzate-mu.vercel.app",
 }
