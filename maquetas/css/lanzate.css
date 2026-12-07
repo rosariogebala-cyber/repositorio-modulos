@@ -2903,6 +2903,11 @@ html.is-client .lb-change-device { transform-origin: top left; }
 }
 @media (max-width: 379px) {
   .lb-jump [data-lb-jump-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  /* El botón principal va en su propia fila para que "Borrador guardado" entre completo. */
+  .builder-page { padding-bottom: 124px; }
+  .lb-actions { flex-wrap: wrap; row-gap: 8px; }
+  .lb-actions [data-lb-create] { order: -1; flex: 1 1 100%; }
+  .lb-actions > :not([data-lb-create]):not([hidden]) { flex: 1 1 0; justify-content: center; }
 }
 @media (min-width: 992px) { .lb-jump { display: none !important; } }
 @media (max-width: 575.98px) {
