@@ -87,6 +87,19 @@ class Ssrf(unittest.TestCase):
         finally:
             socket.getaddrinfo = real
 
+    def test_dns_oddities_are_a_clear_message(self):
+        real = socket.getaddrinfo
+
+        def busy(*args, **kwargs):
+            raise OSError(16, "Device or resource busy")
+        socket.getaddrinfo = busy
+        try:
+            with self.assertRaises(d.FetchError) as ctx:
+                d.check_url("www.no-existe-este-dominio.com")
+            self.assertIn("No encontramos", str(ctx.exception))
+        finally:
+            socket.getaddrinfo = real
+
     def test_redirect_to_internal_is_blocked(self):
         class Redirect(BaseHTTPRequestHandler):
             def do_GET(self):

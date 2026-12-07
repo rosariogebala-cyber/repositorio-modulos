@@ -103,7 +103,7 @@ def check_url(value):
         raise FetchError("Esa dirección es interna y no se puede leer.")
     try:
         infos = socket.getaddrinfo(host, port or (443 if parts.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
-    except (socket.gaierror, UnicodeError):
+    except (OSError, UnicodeError):  # En Vercel un dominio que no existe puede dar EBUSY en vez de gaierror.
         raise FetchError("No encontramos esa web. Revisá la dirección.")
     if not infos or any(not public_address(info[4][0]) for info in infos):
         raise FetchError("Esa dirección es interna y no se puede leer.")
@@ -137,12 +137,13 @@ def fetch(url, accept=HTML_TYPES, limit=MAX_BYTES):
     for _ in range(MAX_REDIRECTS + 1):
         current, parts = check_url(current)
         cls = _HTTPS if parts.scheme.lower() == "https" else _HTTP
-        kwargs = {"timeout": TIMEOUT}
-        if cls is _HTTPS:
-            kwargs["context"] = ssl.create_default_context()
-        conn = cls(parts.hostname, parts.port, **kwargs)
         path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
+        conn = None
         try:
+            kwargs = {"timeout": TIMEOUT}
+            if cls is _HTTPS:
+                kwargs["context"] = ssl.create_default_context()
+            conn = cls(parts.hostname, parts.port, **kwargs)
             conn.request("GET", path, headers={"User-Agent": USER_AGENT, "Accept": ", ".join(accept) + ";q=0.9, */*;q=0.1",
                                                "Accept-Language": "es-AR,es;q=0.9"})
             res = conn.getresponse()
@@ -169,7 +170,8 @@ def fetch(url, accept=HTML_TYPES, limit=MAX_BYTES):
         except (OSError, http.client.HTTPException, ssl.SSLError):
             raise FetchError("No pudimos leer la web (no respondió a tiempo o rechazó la conexión).")
         finally:
-            conn.close()
+            if conn is not None:
+                conn.close()
     raise FetchError("La web redirige demasiadas veces.")
 
 
