@@ -51,4 +51,4 @@ test -s public/negocios/proyectos/portal-pilates/index.html
 grep -q 'www.lanzate.com.ar/negocios/' public/negocios/index.html
 
 # Invalidar caché de los scripts de medición al cambiar su versión.
-find public/negocios -type f -name '*.html' -exec sed -Ei 's|(js/(config|medicion)\.js)(\?v=[^"]*)?"|\1?v=20261207ga4"|g' {} +
+find public/negocios -type f -name '*.html' -exec sed -Ei 's#(js/(config|medicion)\.js)(\?v=[^"]*)?"#\1?v=20261207ga4"#g' {} +
