@@ -985,7 +985,7 @@
         (planAlert(c) ? '<div class="cf-alert" role="status"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i><p><strong>' + esc(planAlert(c)) + "</strong> " +
           (ps.vencido || (ps.dias != null && ps.dias <= 15) ? "Avisale para renovarlo y actualizá la fecha." : "Un pedido más se cobra aparte o pasa al mes que viene.") + "</p></div>" : "") +
 
-        '<header class="cf-hero" style="--c1:' + esc(c.color_primario) + ";--c2:" + esc(c.color_secundario) + '">' +
+        '<header class="cf-hero">' +
           '<div class="cf-hero-main">' + avatar(c, "xl") +
             '<div class="cf-hero-text">' +
               '<p class="cf-kicker">' + esc(c.rubro || "Cliente") + "</p>" +
