@@ -120,8 +120,11 @@ class ApiTest(unittest.TestCase):
         if armado_url():
             env["LANZATE_ARMADO_URL"] = armado_url()
         env.update(cls.EXTRA_ENV)
+        # The server logs every request to stderr. A pipe nobody reads fills up after a few
+        # hundred requests and freezes the server (the browser QA hung on its third engine).
+        cls.server_log = open(Path(cls.tmp, "server-stderr.log"), "wb")
         cls.proc = subprocess.Popen([sys.executable, str(ROOT / "server.py"), str(port)], cwd=str(ROOT), env=env,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                                    stdout=subprocess.DEVNULL, stderr=cls.server_log)
         cls.base = "http://127.0.0.1:%d" % port
         for _ in range(100):
             try:
@@ -139,6 +142,7 @@ class ApiTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.proc.terminate()
         cls.proc.wait(10)
+        cls.server_log.close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def setUp(self):
