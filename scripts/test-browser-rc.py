@@ -6,6 +6,7 @@ import subprocess
 import sys
 import ssl
 import threading
+import tempfile
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -16,7 +17,7 @@ mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
 # Never inherit production credentials or service URLs.
-keep = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "PLAYWRIGHT_BROWSERS_PATH"}
+keep = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "PLAYWRIGHT_BROWSERS_PATH", "HOME", "USER", "LOGNAME", "XDG_CACHE_HOME", "QA_BROWSERS"}
 for key in list(os.environ):
     if key not in keep:
         del os.environ[key]
@@ -28,10 +29,19 @@ try:
     import json
     status, access = fixture.team.call("POST", "/api/clientes/%d/acceso" % fixture.client_id, {"usuario": "browser-qa", "clave": ""})
     assert status == 200, "Could not provision fictitious portal account"
+    original = fixture.landing
+    status, draft = fixture.team.call("POST", "/api/borradores", {
+        "cliente_id": original["cliente_id"], "nombre": "Calidad QA ficticia",
+        "plan_id": "express", "html": original["html"], "items": original["items"],
+        "estilo": original.get("estilo") or "", "descripcion": ""})
+    assert status == 200, "Could not create QA draft"
     # The simulated Vercel server issues Secure cookies. Exercise them over TLS,
     # rather than relying on engine-specific HTTP loopback exceptions.
     upstream = urlsplit(fixture.base)
     class Proxy(BaseHTTPRequestHandler):
+        # A connection that never finishes the TLS handshake (e.g. a browser
+        # preconnect) must only tie up its own thread, not the whole proxy.
+        timeout = 30
         def forward(self):
             conn = http.client.HTTPConnection(upstream.hostname, upstream.port, timeout=30)
             try:
@@ -64,12 +74,19 @@ try:
     proxy = ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, key)
-    proxy.socket = tls.wrap_socket(proxy.socket, server_side=True)
+    # Handshake lazily in each request thread; doing it in accept() let one
+    # stalled client block every later request (WebKit timed out on the first API call).
+    proxy.socket = tls.wrap_socket(proxy.socket, server_side=True, do_handshake_on_connect=False)
     threading.Thread(target=proxy.serve_forever, daemon=True).start()
-    env = dict(os.environ, QA_PORTAL_USER="browser-qa", QA_PORTAL_PASSWORD=access["clave_nueva"], QA_BASE='https://127.0.0.1:%d' % proxy.server_port,
+    source = Path(fixture.tmp, "browser-draft-source.json")
+    source.write_text(json.dumps({"html": original["html"], "items": original["items"], "estilo": original.get("estilo") or ""}), encoding="utf-8")
+    env = dict(os.environ, QA_DRAFT_SOURCE=str(source), QA_PORTAL_USER="browser-qa", QA_PORTAL_PASSWORD=access["clave_nueva"], QA_BASE='https://127.0.0.1:%d' % proxy.server_port,
                QA_COOKIES=json.dumps(fixture.team.cookies),
-               QA_SLUG=fixture.slug)
-    subprocess.run(["node", "scripts/browser-rc.mjs"], cwd=ROOT, env=env, check=True)
+               QA_SLUG=fixture.slug, QA_DRAFT_ID=str(draft['id']))
+    # Firefox on macOS needs a writable, consistently resolved profile directory.
+    with tempfile.TemporaryDirectory(prefix="lanzate-browser-qa-", dir="/tmp" if sys.platform == "darwin" else None) as browser_tmp:
+        env.update(TMPDIR=browser_tmp, TMP=browser_tmp, TEMP=browser_tmp)
+        subprocess.run(["node", "scripts/browser-rc.mjs"], cwd=ROOT, env=env, check=True)
 finally:
     if proxy is not None:
         proxy.shutdown()

@@ -1,4 +1,4 @@
-/* Planes sincronizados con Lanzate_site/js/config.js (20/11/2026). Los contratos existentes deben respetarse. */
+/* Planes. Se copian solos desde Lanzate_site/js/config.js: editalos allá. */
 window.LANZATE_PLANES = {
   "planes": [
     {
@@ -6,30 +6,33 @@ window.LANZATE_PLANES = {
       "nombre": "Express",
       "para": "Para salir online ya, con lo esencial para que te contacten.",
       "inicial": 99000,
-      "mensual": 19900,
+      "mensual": 29900,
       "incluye": [
-        "Hasta 4 secciones con módulos prediseñados",
+        "Hasta 4 secciones de contenido",
         "Portal privado para editar campos habilitados",
         "Vista previa y aprobación humana antes de publicar",
         "Diseño adaptado a celular, tablet y compu",
-        "Botón de WhatsApp siempre visible",
+        "Menú, WhatsApp flotante, ubicación y footer sin consumir cupo",
+        "Estadísticas propias de Lanzate",
         "Hosting y certificado de seguridad (SSL)",
-        "Subdominio tunegocio.lanzate.com.ar",
+        "Subdominio incluido: tunegocio.lanzate.com.ar (sin dominio propio)",
         "Hasta 10 envíos de cambios de contenido por mes desde tu portal",
         "1 cambio asistido por mes"
       ],
       "caracteristicas": {
         "Entrega": "A coordinar",
         "Rondas de revisión inicial": "1",
-        "Secciones": "Hasta 4",
+        "Secciones de contenido": "Hasta 4",
+        "Menú, WhatsApp flotante, ubicación y footer (sin consumir cupo)": true,
         "Conexión y gestión técnica del dominio propio": false,
         "Hosting y SSL": true,
         "Botón de WhatsApp": true,
         "Formulario de contacto": false,
-        "Mapa y reseñas de Google": false,
+        "Reseñas de Google": false,
         "Alta en Google Maps": false,
         "Gestión de turnos a medida": "Adicional",
-        "Analítica": "Básica",
+        "Analítica": "Propia de Lanzate",
+        "Google Analytics, Tag Manager y Píxel de Meta": false,
         "Portal privado de edición": true,
         "Vista previa de cambios": true,
         "Publicación con aprobación humana": true,
@@ -39,23 +42,24 @@ window.LANZATE_PLANES = {
         "Funcionalidades e integraciones adicionales": "Se cotizan aparte"
       },
       "secciones": 4,
-      "cambiosPorMes": 10,
       "enviosIlimitados": false,
+      "cambiosPorMes": 10,
       "cambiosAsistidos": 1,
       "turnos": false,
-      "medicion": true
+      "medicion": false
     },
     {
       "id": "negocio",
       "nombre": "Negocio",
       "para": "Para que te encuentren en Google y te elijan frente a la competencia.",
       "inicial": 179000,
-      "mensual": 34900,
+      "mensual": 49900,
       "incluye": [
         "Todo lo incluido en Express",
+        "Hasta 7 secciones de contenido",
         "Conexión y gestión técnica de tu dominio .com.ar (el registro y la renovación los paga el cliente)",
         "Formulario de contacto a tu mail",
-        "Mapa, horarios y reseñas de Google",
+        "Horarios y reseñas de Google",
         "Asistencia inicial para configurar Google Business Profile, sujeta a verificación de Google",
         "Hasta 30 envíos de cambios de contenido por mes desde tu portal",
         "3 cambios asistidos por mes"
@@ -63,15 +67,17 @@ window.LANZATE_PLANES = {
       "caracteristicas": {
         "Entrega": "A coordinar",
         "Rondas de revisión inicial": "2",
-        "Secciones": "Hasta 7",
+        "Secciones de contenido": "Hasta 7",
+        "Menú, WhatsApp flotante, ubicación y footer (sin consumir cupo)": true,
         "Conexión y gestión técnica del dominio propio": true,
         "Hosting y SSL": true,
         "Botón de WhatsApp": true,
         "Formulario de contacto": true,
-        "Mapa y reseñas de Google": true,
+        "Reseñas de Google": true,
         "Alta en Google Maps": true,
         "Gestión de turnos a medida": "Adicional",
-        "Analítica": "Básica",
+        "Analítica": "Propia de Lanzate",
+        "Google Analytics, Tag Manager y Píxel de Meta": false,
         "Portal privado de edición": true,
         "Vista previa de cambios": true,
         "Publicación con aprobación humana": true,
@@ -81,25 +87,25 @@ window.LANZATE_PLANES = {
         "Funcionalidades e integraciones adicionales": "Se cotizan aparte"
       },
       "secciones": 7,
-      "cambiosPorMes": 30,
       "enviosIlimitados": false,
+      "cambiosPorMes": 30,
       "cambiosAsistidos": 3,
       "turnos": false,
-      "medicion": true
+      "medicion": false
     },
     {
       "id": "pro",
       "nombre": "Pro",
       "para": "Para crecer con más secciones, analítica y soporte prioritario.",
       "inicial": 299000,
-      "mensual": 54900,
+      "mensual": 79900,
       "incluye": [
         "Todo lo incluido en Negocio",
-        "Hasta 10 secciones a elección",
+        "Hasta 10 secciones de contenido a elección",
         "Podés solicitar módulos adicionales con presupuesto previo",
         "Componentes avanzados y galerías de contenido",
         "Galería de fotos y videos",
-        "Analítica ampliada, sujeta a configuración y consentimientos",
+        "Medición avanzada: Google Analytics, Tag Manager y Píxel de Meta, según configuración y consentimiento",
         "Soporte prioritario en horario de atención",
         "Envíos ilimitados de cambios de contenido desde tu portal",
         "5 cambios asistidos por mes"
@@ -107,15 +113,17 @@ window.LANZATE_PLANES = {
       "caracteristicas": {
         "Entrega": "Prioritaria según disponibilidad",
         "Rondas de revisión inicial": "3",
-        "Secciones": "Hasta 10",
+        "Secciones de contenido": "Hasta 10",
+        "Menú, WhatsApp flotante, ubicación y footer (sin consumir cupo)": true,
         "Conexión y gestión técnica del dominio propio": true,
         "Hosting y SSL": true,
         "Botón de WhatsApp": true,
         "Formulario de contacto": true,
-        "Mapa y reseñas de Google": true,
+        "Reseñas de Google": true,
         "Alta en Google Maps": true,
         "Gestión de turnos a medida": "Adicional",
-        "Analítica": "Ampliada",
+        "Analítica": "Propia + avanzada",
+        "Google Analytics, Tag Manager y Píxel de Meta": true,
         "Portal privado de edición": true,
         "Vista previa de cambios": true,
         "Publicación con aprobación humana": true,
@@ -125,8 +133,8 @@ window.LANZATE_PLANES = {
         "Funcionalidades e integraciones adicionales": "Se cotizan aparte"
       },
       "secciones": 10,
-      "cambiosPorMes": 0,
       "enviosIlimitados": true,
+      "cambiosPorMes": 0,
       "cambiosAsistidos": 5,
       "turnos": false,
       "medicion": true

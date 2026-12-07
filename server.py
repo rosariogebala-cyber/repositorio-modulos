@@ -18,6 +18,7 @@ Uso:
 import base64
 import datetime
 import draft_workflow
+import brand_manual
 import client_management
 import secrets
 import hashlib
@@ -635,8 +636,8 @@ DATA_FILES = {
 }
 DEFAULT_CONFIG = {
     "marca": "Lanzate",
-    "whatsapp": "",
-    "email": "",
+    "whatsapp": "5491166035111",
+    "email": "rosariogebala@gmail.com",
     "urlPublica": "https://rosariogebala-cyber.github.io/repositorio-modulos",
     "urlPanel": "https://lanzate-mu.vercel.app",
 }
@@ -967,8 +968,7 @@ def portal_home(client):
         "logo": logo_ref(client), "colores": [client.get("color_primario"), client.get("color_secundario")],
         "contacto": {k: client.get(k) or "" for k in ("contacto", "email", "telefono", "direccion", "horario", "sitio",
                                                      "instagram", "facebook", "linkedin")},
-        "medicion": {"incluida": bool(tracking), "ga4": client.get("ga4") or "", "gtm": client.get("gtm") or "",
-                     "meta_pixel": bool(client.get("meta_pixel"))},
+        "medicion": {"incluida": bool(plan and plan.get("id") == "pro"), "ga4": "", "gtm": "", "meta_pixel": False},
         "plan": status, "plan_vence": client.get("plan_vence") or "",
         "plan_detalle": {k: plan.get(k) for k in ("nombre", "para", "mensual", "incluye", "secciones", "cambiosPorMes",
                                                   "enviosIlimitados", "cambiosAsistidos", "turnos", "medicion")} if plan else None,
@@ -976,7 +976,7 @@ def portal_home(client):
                       "editor": "/portal/%s/editar/?l=%s" % (client["slug"], quote(l["slug"])),
                       "portada": (origin + l["portada"]) if l.get("portada") else "",
                       "actualizado": l["actualizado"],
-                      "plan": plan_status(client, l)} for l in sorted(landings, key=lambda l: -l["actualizado"])],
+                      "plan": plan_status(client, l), "medicion": advanced_tracking(l, client)} for l in sorted(landings, key=lambda l: -l["actualizado"])],
         "pedidos": requests,
         "estadisticas": client_stats(client),
         "consultas": client_leads(client["id"])[:200] if RECORD.available() else [],
@@ -1003,7 +1003,7 @@ def change_portal_password(client_id, data):
 
 def portal_data_js(client):
     """Los datos que usa el editor del cliente: solo los suyos y sin datos de acceso."""
-    safe = {k: v for k, v in client.items() if k not in ("portal", "notas")}
+    safe = {k: v for k, v in client.items() if k not in ("portal", "notas", "marca")}
     landings = [l for l in read_data("landings", []) if l["cliente_id"] == client["id"] and l.get("html")]
     landings = [{k: l[k] for k in ("id", "cliente_id", "slug", "actualizado")}
                 | {"nombre": landing_public_name(l["nombre"], len(landings)), "html": True,
@@ -1249,7 +1249,7 @@ def site_plans():
         # "Adicional" significa cotizable, NO incluido en el plan.
         item["turnos"] = features.get("Gestión de turnos a medida") is True
         # La web ofrece analítica básica en Express/Negocio y ampliada en Pro.
-        item["medicion"] = features.get("Analítica") not in (None, False, "No")
+        item["medicion"] = item.get("id") == "pro"
         out.append(item)
     return {"planes": out, "whatsapp": site.get("whatsapp") or "", "email": site.get("email") or ""}
 
@@ -1397,9 +1397,9 @@ def trim_requests(requests, keep=80):
 
 
 def content_sections(items):
-    """Secciones que cuenta el plan: todo menos la navegación, el footer y el botón de WhatsApp."""
+    """Secciones que cuenta el plan: todo menos navegación, footer, WhatsApp y ubicación."""
     groups = [str(it.get("id") or "").rsplit("-", 1)[0] for it in items if isinstance(it, dict)]
-    return [g for g in groups if g not in ("navegacion", "footer", "whatsapp")]
+    return [g for g in groups if g not in ("navegacion", "footer", "whatsapp", "donde-nos-encontramos")]
 
 
 def plan_errors(client, items, existing_items=None, landing=None):
@@ -1866,7 +1866,7 @@ def clean_client(data, previous=None):
     if values["estado"] not in ESTADOS:
         values["estado"] = "activo"
     for field, (pattern, hint) in TRACKING.items():
-        value = re.sub(r"\s+", "", values[field]).upper()
+        value = str(previous.get(field) or "")
         if value and not pattern.match(value):
             raise ApiError(400, "Revisá la medición: " + hint)
         values[field] = value
@@ -2009,6 +2009,7 @@ def create_client(data):
         values["logo"] = write_logo(values["slug"], data["logo_data"]) if data.get("logo_data") else ""
         values["plan"] = values["plan_vence"] = ""
         values["creado"] = values["actualizado"] = now_ms()
+        brand_manual.persist(sys.modules[__name__], values, data)
         db["clientes"].append(values)
     return client_dict(values, 0)
 
@@ -2023,8 +2024,11 @@ def update_client(client_id, data):
             remove_logo(row["slug"])
             values["logo"] = ""
         values["actualizado"] = now_ms()
+        brand_manual.persist(sys.modules[__name__], row, data)
         row.update(values)
-    render_client_landings(client_id)
+    # A brand change is saved to the client, not automatically republished.
+    if "marca" not in data and "manual_archivo" not in data:
+        render_client_landings(client_id)
     return get_client(client_id)
 
 
@@ -2038,11 +2042,43 @@ def delete_client(client_id):
         db["clientes"].remove(row)
     FILES.delete("modulos", "l/" + row["slug"])
     FILES.delete("datos", client_management.path(client_id))
+    FILES.delete("datos", "marca/%s" % client_id)
     FILES.delete("datos", "pedidos/" + row["slug"])  # las fotos de sus pedidos también se borran
     return row["nombre"]
 
 
 # --- Landings ----------------------------------------------------------------
+
+def advanced_tracking(row, client):
+    """Solo Pro; los códigos históricos requieren asignación explícita por landing."""
+    plan = landing_plan(row, client)
+    enabled = bool(plan and plan.get("id") == "pro")
+    saved = row.get("medicion") or {}
+    return {"incluida": enabled, **{key: (saved.get(key) or "") if enabled else "" for key in TRACKING}}
+
+
+def update_landing_tracking(landing_id, data):
+    if not isinstance(data, dict) or set(data) != set(TRACKING):
+        raise ApiError(400, "Configuración de medición inválida")
+    values = {}
+    for key, (pattern, hint) in TRACKING.items():
+        value = re.sub(r"\s+", "", str(data.get(key) or "")).upper()
+        if value and not pattern.fullmatch(value):
+            raise ApiError(400, "Revisá la medición: " + hint)
+        values[key] = value
+    if values["ga4"] and values["gtm"]:
+        raise ApiError(400, "Elegí GA4 directo o Tag Manager para evitar duplicar mediciones.")
+    with store("clientes", "landings") as db:
+        row = find_landing(db, landing_id)
+        client = find_client(db, row["cliente_id"])
+        if not advanced_tracking(row, client)["incluida"]:
+            raise ApiError(403, "La medición avanzada está incluida únicamente en Pro.")
+        row["medicion"] = values
+        row["actualizado"] = max(now_ms(), row["actualizado"] + 1)
+    if row.get("html"):
+        render_landing(row, client)
+    return landing_dict(row, client)
+
 
 def landing_dict(row, client, summary=False):
     url = "/l/%s/%s/" % (client["slug"], row["slug"])
@@ -2052,6 +2088,7 @@ def landing_dict(row, client, summary=False):
         "descripcion": row.get("descripcion") or "",
         "animacion": row.get("animacion") or "",
         "ejemplo": bool(row.get("ejemplo")),
+        "ejemplo_orden": row.get("ejemplo_orden", 9999),
         "id": row["id"],
         "cliente_id": row["cliente_id"],
         "cliente": client["nombre"],
@@ -2072,6 +2109,7 @@ def landing_dict(row, client, summary=False):
     data["plan_id"] = row.get("plan_id") or client.get("plan") or ""
     data["plan_nombre"] = plan.get("nombre") if plan else ""
     data["plan_individual"] = bool(row.get("plan_id"))
+    data["medicion"] = advanced_tracking(row, client)
     data["secciones_contenido"] = len(content_sections(row.get("items") or []))
     data["secciones_incluidas"] = (plan.get("secciones") or 0) if plan else 0
     data["secciones_adicionales"] = max(0, data["secciones_contenido"] - data["secciones_incluidas"]) if plan else 0
@@ -2335,7 +2373,11 @@ def save_landing(data, landing_id=None, origen="constructor"):
                   "portada": cover_of(html), "actualizado": stamp, "origen": origen,
                   "plan_id": plan_id, "plan_condiciones": plan_snapshot,
                   "borrador_estado": "sin_borrador", "borrador_modulos": 0}
-        if "ejemplo" in data:
+        if data.get("ejemplo") and client_type(client) != "demo":
+            raise ApiError(400, "Solo las demos pueden mostrarse en la galería comercial.")
+        if client_type(client) != "demo":
+            values["ejemplo"] = False
+        elif "ejemplo" in data:
             values["ejemplo"] = bool(data.get("ejemplo"))
         previous_path = None
         if current:
@@ -2356,11 +2398,19 @@ def save_landing(data, landing_id=None, origen="constructor"):
     return landing_dict(row, client)
 
 
-def set_landing_example(landing_id, value):
+def set_landing_example(landing_id, value, order=None):
     with store("clientes", "landings") as db:
         row = find_landing(db, landing_id)
-        row["ejemplo"] = bool(value)
         client = find_client(db, row["cliente_id"])
+        if value and (client_type(client) != "demo" or not row.get("html")):
+            raise ApiError(400, "Solo las demos publicadas pueden mostrarse en la galería comercial.")
+        if order is not None:
+            if type(order) is not int or not 0 <= order <= 9999:
+                raise ApiError(400, "El orden debe ser un entero entre 0 y 9999.")
+            if client_type(client) != "demo":
+                raise ApiError(400, "Solo las demos tienen orden de galería.")
+            row["ejemplo_orden"] = order
+        row["ejemplo"] = bool(value)
     write_site_files()
     return landing_dict(row, client)
 
@@ -2437,12 +2487,12 @@ def landing_page(row, client):
     origin = read_config()["urlPublica"]
     path = "/l/%s/%s/" % (client["slug"], row["slug"])
     plan = landing_plan(row, client)
-    tracking = not plan or plan.get("medicion")
+    tracking = advanced_tracking(row, client)
     meta = dict(row, cliente=client["nombre"], cliente_id=client["id"], cliente_actualizado=client.get("actualizado") or 0,
                 logo=client.get("logo"), direccion=client.get("direccion") or "", telefono=client.get("telefono") or "",
                 email=client.get("email") or "", tipo_cliente=client.get("tipo_cliente"),
-                ga4=(client.get("ga4") or "") if tracking else "", gtm=(client.get("gtm") or "") if tracking else "",
-                meta_pixel=(client.get("meta_pixel") or "") if tracking else "",
+                ga4=tracking["ga4"], gtm=tracking["gtm"],
+                meta_pixel=tracking["meta_pixel"],
                 slug_cliente=client["slug"], titulo=seo_title(row, client),
                 redes=[client.get(k) or "" for k in ("instagram", "facebook", "linkedin", "sitio")],
                 rubro=client.get("rubro") or "")
@@ -2540,9 +2590,9 @@ def public_examples(db, origin):
     """Landings marcadas como ejemplo: son las que muestra el sitio de venta."""
     clients = {c["id"]: c for c in db["clientes"]}
     out = []
-    for row in sorted(db["landings"], key=lambda l: l["creado"]):
+    for row in sorted(db["landings"], key=lambda l: (l.get("ejemplo_orden", 9999), l["creado"], l["id"])):
         client = clients.get(row["cliente_id"])
-        if not client or not row.get("ejemplo") or not row.get("html"):
+        if not client or client_type(client) != "demo" or not row.get("ejemplo") or not row.get("html"):
             continue
         out.append({
             "nombre": client["nombre"],
@@ -2552,6 +2602,7 @@ def public_examples(db, origin):
             "portada": (origin + row["portada"]) if row.get("portada") else "",
             "captura": row.get("captura") or "",
             "demo": client_type(client) == "demo",
+            "orden": row.get("ejemplo_orden", 9999),
         })
     return out
 
@@ -4195,16 +4246,13 @@ class Handler(SimpleHTTPRequestHandler):
         if name == "publicar" and method == "POST":
             return publish(self.read_json())
         if name == "gestion-clientes" and method == "GET":
-            import sys
             return client_management.dashboard(sys.modules[__name__])
         if name == "gestion-cliente":
-            import sys
             if method == "GET":
                 return client_management.get(sys.modules[__name__], ident)
             if method == "PUT":
                 return client_management.save_settings(sys.modules[__name__], ident, self.read_json())
         if name == "gestion-movimientos" and method == "POST":
-            import sys
             return client_management.movement(sys.modules[__name__], ident, self.read_json())
         if name == "clientes":
             if method == "GET":
@@ -4220,13 +4268,10 @@ class Handler(SimpleHTTPRequestHandler):
                 delete_client(ident)
                 return {"ok": True}
         if name == "borradores" and method == "POST":
-            import sys
             return draft_workflow.save(sys.modules[__name__], self.read_json())
         if name == "qa-borrador" and method == "GET":
-            import sys
             return draft_workflow.qa_summary(sys.modules[__name__], ident)
         if name == "borrador":
-            import sys
             if method == "GET":
                 return draft_workflow.project(sys.modules[__name__], ident)
             if method == "PUT":
@@ -4234,7 +4279,6 @@ class Handler(SimpleHTTPRequestHandler):
             if method == "DELETE":
                 return draft_workflow.discard(sys.modules[__name__], ident, self.read_json())
         if name in ("revision", "aprobar", "publicar-landing") and method == "POST":
-            import sys
             return draft_workflow.move(sys.modules[__name__], ident,
                                       "publicar" if name == "publicar-landing" else name, self.read_json())
         if name == "landings":
@@ -4248,13 +4292,13 @@ class Handler(SimpleHTTPRequestHandler):
                 # Rearmado/portal leen solo la versión publicada, nunca el borrador privado.
                 if (query.get("modo") or [""])[0] == "sitio" or (query.get("rearmar") or [""])[0] == "1":
                     return get_landing(ident)
-                import sys
                 return draft_workflow.project(sys.modules[__name__], ident)
             if method == "PUT":
                 data = self.read_json()
-                if set(data) == {"ejemplo"}:
-                    return set_landing_example(ident, data["ejemplo"])
-                import sys
+                if set(data) == {"medicion"}:
+                    return update_landing_tracking(ident, data["medicion"])
+                if "ejemplo" in data and set(data) <= {"ejemplo", "ejemplo_orden"}:
+                    return set_landing_example(ident, data["ejemplo"], data.get("ejemplo_orden"))
                 if draft_workflow.read(sys.modules[__name__], ident):
                     raise ApiError(409, "Hay un borrador pendiente. Usá Revisar, Aprobar y Publicar para no sobrescribirlo.")
                 return save_landing(data, ident)
@@ -4278,6 +4322,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return save_ia_settings(self.read_json())
             if method == "POST":
                 data = self.read_json()
+                if data.get("tarea") == "manual_marca":
+                    return brand_manual.analyze(sys.modules[__name__], data)
                 if data.get("tarea") == "identidad_referencias":
                     return ia_identidad_referencias(data)
                 if data.get("tarea") == "modulos":
