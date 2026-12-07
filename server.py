@@ -636,8 +636,8 @@ DATA_FILES = {
 }
 DEFAULT_CONFIG = {
     "marca": "Lanzate",
-    "whatsapp": "",
-    "email": "",
+    "whatsapp": "5491166035111",
+    "email": "rosariogebala@gmail.com",
     "urlPublica": "https://rosariogebala-cyber.github.io/repositorio-modulos",
     "urlPanel": "https://lanzate-mu.vercel.app",
 }
