@@ -56,7 +56,7 @@ find public/negocios -type f -name '*.html' -exec sed -Ei 's#(js/(config|medicio
 # Studio is the public homepage. Keep its CSS/JS isolated from the platform.
 studio_tmp="$commercial_tmp/studio"
 mkdir -p "$studio_tmp"
-curl -fsSL --retry 3 -o "$studio_tmp/studio.tar.gz" https://codeload.github.com/rosariogebala-cyber/lanzate-studio/tar.gz/bac04ad3851c9a4038549d2c43790d48d23aba10
+curl -fsSL --retry 3 -o "$studio_tmp/studio.tar.gz" https://codeload.github.com/rosariogebala-cyber/lanzate-studio/tar.gz/b3e86baa45a01baefdecd90633f164b6586ffde4
 tar -xzf "$studio_tmp/studio.tar.gz" -C "$studio_tmp" --strip-components=1
 cp "$studio_tmp/index.html" public/index.html
 mkdir -p public/studio-assets public/ads
@@ -69,7 +69,7 @@ cp -R "$studio_tmp/ads/demos" public/ads/
 # Only rewrite the homepage's stylesheet and script URLs. Anchor navigation,
 # demo iframes and linked images keep their original root-relative behavior.
 sed -i 's|href="css/|href="studio-assets/css/|g;s|src="js/|src="studio-assets/js/|g' public/index.html
-find public -maxdepth 1 -type f -name index.html -exec sed -Ei 's#(studio-assets/(css|js)/[^"?]+)(\?v=[^"]*)?"#\1?v=20261207studio2"#g' {} +
+find public -maxdepth 1 -type f -name index.html -exec sed -Ei 's#(studio-assets/(css|js)/[^"?]+)(\?v=[^"]*)?"#\1?v=20261207studio3"#g' {} +
 for file in studio-assets/css/styles.css studio-assets/css/icons.css studio-assets/fonts/icons.woff2 studio-assets/css/studio.css studio-assets/js/config.js studio-assets/js/main.js studio-assets/js/studio.js studio-assets/js/stats.js img/hero-email.webp img/hero-ad.webp img/hero-landing.webp img/share.jpg emails/zumbo-newsletter.html emails/volcan-promo.html emails/cometa-bienvenida.html maquetado/zumbo/index.html maquetado/zumbo/diseno.jpg ads/demos/volcan-plataformas/index.html ads/demos/rayo-penales/index.html ads/demos/cometa-runner/index.html ads/demos/pingui-ruleta/index.html ads/demos/tranvia-raspadita/index.html ads/demos/fruti-memory/index.html ads/demos/zumbo-banners/index.html ads/demos/tranvia-banners/index.html ads/demos/pingui-banners/index.html; do
   test -s "public/$file"
 done
