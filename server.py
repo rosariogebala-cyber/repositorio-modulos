@@ -3481,10 +3481,29 @@ def ia_settings():
     return {"proveedor": provider, "clave": key, "modelo": model}
 
 
+IA_LIMIT_DEFAULT = 300  # pedidos a la IA por mes; se cambia con «iaLimiteMensual» en data/config
+
+
+def ia_usage():
+    """Presupuesto mensual de IA: cantidad de pedidos del mes contra el tope, con aviso desde el 50 %."""
+    month = time.strftime("%Y-%m")
+    try:
+        limit = int(read_config().get("iaLimiteMensual") or IA_LIMIT_DEFAULT)
+    except (TypeError, ValueError):
+        limit = IA_LIMIT_DEFAULT
+    used = 0
+    if RECORD.available():
+        try:
+            used = int((RECORD.hgetall(["lz:ia"])[0] or {}).get(month) or 0)
+        except (ApiError, TypeError, ValueError):
+            used = 0
+    return {"mes": month, "usadas": used, "limite": limit, "aviso": used >= limit / 2, "bloqueada": used >= limit}
+
+
 def ia_status():
     cfg = ia_settings()
     return {"configurada": bool(cfg["clave"]), "proveedor": cfg["proveedor"], "modelo": cfg["modelo"],
-            "nombre": IA_PROVIDERS[cfg["proveedor"]]["nombre"]}
+            "nombre": IA_PROVIDERS[cfg["proveedor"]]["nombre"], "uso": ia_usage()}
 
 
 def save_ia_settings(data):
@@ -3509,6 +3528,12 @@ def ia_call(system, prompt, images=None):
     cfg = ia_settings()
     if not cfg["clave"]:
         raise ApiError(400, "Configurá la IA: tocá «Configurar IA» y pegá la clave")
+    usage = ia_usage()
+    if usage["bloqueada"]:
+        raise ApiError(429, "Se llegó al tope de IA del mes (%d pedidos). Se renueva el 1.º del mes que viene; "
+                            "para subirlo, cambiá «iaLimiteMensual» en la configuración." % usage["limite"])
+    if RECORD.available():
+        RECORD.hincr([("lz:ia", usage["mes"], 1)])
     if cfg["proveedor"] == "openai":
         url = "https://api.openai.com/v1/chat/completions"
         headers = {"Authorization": "Bearer " + cfg["clave"], "Content-Type": "application/json"}
@@ -3817,6 +3842,34 @@ def ia_fit_texts(data):
     return validate_ia_texts(textos, out)
 
 
+def ia_section_edit(data):
+    """Editor con IA por sección: aplica un pedido en lenguaje natural a los textos de una sola sección.
+    Devuelve los textos propuestos; el panel muestra antes y después y solo aplica lo que se acepta."""
+    textos = (data.get("textos") or [])[:40]
+    pedido = str(data.get("pedido") or "").strip()[:600]
+    if not textos:
+        raise ApiError(400, "Esta sección no tiene textos para cambiar")
+    if len(pedido) < 3:
+        raise ApiError(400, "Escribí qué querés cambiar en la sección")
+    lines = []
+    for t in textos:
+        limit = " (entre %d y %d caracteres)" % (t.get("min") or 0, t["max"]) if t.get("max") else ""
+        lines.append('[%s] %s%s: "%s"' % (t.get("id"), t.get("tipo", "texto"), limit, str(t.get("actual", ""))[:600]))
+    prompt = (
+        ia_client_text(data.get("cliente")) + "\n"
+        + "Sección: " + str(data.get("seccion") or "")[:80] + "\n"
+        + "Pedido de cambio (de Lanzate, para esta sección):\n<<<\n" + pedido + "\n>>>\n\n"
+        + "Aplicá el pedido a los textos de la sección. Si un texto no necesita cambiar, devolvelo igual.\n"
+        + "- " + IA_CONTENT_RULES + "\n"
+        + "- Respetá SIEMPRE el límite de caracteres indicado (contando espacios).\n"
+        + "- Mantené igual los datos de contacto y el nombre del negocio.\n"
+        + "- Sin comillas alrededor del texto.\n\n"
+        + "\n".join(lines)
+        + '\n\nRespondé con este JSON: {"textos": [{"id": "...", "texto": "..."}, ...]} con todos los ids.'
+    )
+    return validate_ia_texts(textos, ia_call(IA_SYSTEM, prompt))
+
+
 def validate_ia_texts(slots, response):
     limits = {str(slot.get("id")): (slot.get("min") or 0, slot.get("max")) for slot in slots}
     result = {}
@@ -4118,8 +4171,11 @@ class Handler(SimpleHTTPRequestHandler):
         """Atiende el pedido y guarda. Devuelve None si ya respondió."""
         # Vercel Preview comparte normalmente tokens y repositorios con producción.
         # Hasta configurar un sandbox aislado, la vista previa es solo lectura.
-        if (ON_VERCEL and os.environ.get("VERCEL_ENV") == "preview" and
-                os.environ.get("LANZATE_PREVIEW_SANDBOX") != "1" and method != "GET" and
+        # El sandbox solo cuenta si los datos van a un repo de pruebas distinto del de producción.
+        sandbox = (os.environ.get("LANZATE_PREVIEW_SANDBOX") == "1" and
+                   os.environ.get("LANZATE_DATOS_REPO", "") not in ("", "rosariogebala-cyber/lanzate-datos") and
+                   os.environ.get("LANZATE_REPO", "") not in ("", "rosariogebala-cyber/repositorio-modulos"))
+        if (ON_VERCEL and os.environ.get("VERCEL_ENV") == "preview" and not sandbox and method != "GET" and
                 name not in ("login", "logout", "portal-login", "portal-logout")):
             raise ApiError(403, "Preview es de solo lectura para proteger las landings reales. Probá en local o configurá repositorios de pruebas aislados.")
         if name in CROSS_SITE_ROUTES:
@@ -4366,6 +4422,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return ia_write_texts(data)
                 if data.get("tarea") == "ajustar":
                     return ia_fit_texts(data)
+                if data.get("tarea") == "seccion":
+                    return ia_section_edit(data)
                 if data.get("tarea") == "fotos":
                     return ia_describe_images(data)
                 raise ApiError(400, "Tarea de IA desconocida")

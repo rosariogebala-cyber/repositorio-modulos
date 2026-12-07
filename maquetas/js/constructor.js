@@ -404,6 +404,7 @@
         '<button type="button" data-act="up" aria-label="Subir ' + escapeHtml(m.group) + '"' + (noUp ? " disabled" : "") + '><i class="bi bi-arrow-up"></i></button>' +
         '<button type="button" data-act="down" aria-label="Bajar ' + escapeHtml(m.group) + '"' + (noDown ? " disabled" : "") + '><i class="bi bi-arrow-down"></i></button>' +
         '<button type="button" data-act="dup" title="Duplicar" aria-label="Duplicar ' + escapeHtml(m.group) + '"' + (pin ? " disabled" : "") + '><i class="bi bi-copy"></i></button>' +
+        (ai && ai.configurada && !pin ? '<button type="button" data-act="ai" title="Pedir un cambio con IA" aria-label="Pedir un cambio con IA en ' + escapeHtml(m.group) + '"><i class="bi bi-stars"></i></button>' : "") +
         '<button type="button" data-act="remove" title="Quitar" aria-label="Quitar ' + escapeHtml(m.group) + '"><i class="bi bi-trash3"></i></button>' +
         "</span>";
       li.addEventListener("click", function (e) {
@@ -411,6 +412,7 @@
         if (!btn) return;
         var act = btn.getAttribute("data-act");
         if (act === "width") { setWidth(i, btn.getAttribute("data-value")); return; }
+        if (act === "ai") { openSectionAi(i); return; }
         moduleAction(i, act);
       });
       orderList.appendChild(li);
@@ -3469,11 +3471,17 @@
   var aiUndo = null;
 
   function loadAi() {
-    api("GET", "/api/ia").then(function (data) { ai = data; renderAi(); }, function () { ai = null; renderAi(); });
+    api("GET", "/api/ia").then(function (data) { ai = data; renderAi(); renderOrder(); }, function () { ai = null; renderAi(); });
   }
 
   function renderAi() {
     aiBar.hidden = !ai;
+    var uso = ai && ai.uso;
+    if (uso && uso.aviso && !renderAi.warned && !msg.textContent) {
+      renderAi.warned = true;
+      say(uso.bloqueada ? "Se llegó al tope de IA del mes (" + uso.limite + " pedidos). Lo demás del constructor funciona igual." :
+        "Ya se usó " + Math.round(100 * uso.usadas / uso.limite) + " % del tope de IA del mes (" + uso.usadas + " de " + uso.limite + " pedidos).", "warn");
+    }
     aiTextsBtn.hidden = !ai || !state.items.length;
     renderQaAi();
   }
@@ -3650,6 +3658,94 @@
         say("La IA eligió los módulos pero no pudo escribir los textos. Probá «Escribir con IA» en la vista previa.", "warn", { act: "ia-undo", text: "Deshacer" });
       }
     });
+  }
+
+  /* Editor con IA por sección: pedido en lenguaje natural → antes y después → se aplica solo lo elegido. */
+  var sectionAiDialog = null;
+  function openSectionAi(index) {
+    var it = state.items[index];
+    if (!it || !byId[it.id]) return;
+    if (!currentClient()) { say("Elegí el cliente primero: la IA escribe para su negocio.", "warn"); return; }
+    var name = byId[it.id].group;
+    var textos = aiTextList().filter(function (t) { return t.id.split(".")[0] === String(index); });
+    if (!textos.length) { say("La sección «" + name + "» no tiene textos para cambiar, o la vista previa todavía está cargando.", "warn"); return; }
+    if (!sectionAiDialog) {
+      sectionAiDialog = document.createElement("dialog");
+      sectionAiDialog.className = "lb-dialog lb-ia-dialog lb-section-ai";
+      sectionAiDialog.setAttribute("aria-labelledby", "lbSectionAiTitle");
+      sectionAiDialog.innerHTML = '<form method="dialog"><div class="lb-dialog-head"><div><h2 id="lbSectionAiTitle"></h2>' +
+        '<p>Contale a la IA qué querés cambiar. Vas a ver el antes y el después, y se aplica solo lo que marques.</p></div>' +
+        '<button class="lb-dialog-close" type="button" data-close aria-label="Cerrar"><i class="bi bi-x-lg"></i></button></div>' +
+        '<label class="lb-label" for="lbSectionAiAsk">Pedido</label><textarea class="lb-input" id="lbSectionAiAsk" rows="3" maxlength="600" placeholder="Ej.: más corto y más cálido; mencioná que atendemos con turno"></textarea>' +
+        '<div class="lb-section-ai-diff" data-diff></div><p class="lb-msg" role="status" aria-live="polite" data-msg></p>' +
+        '<div class="lb-ia-foot"><button class="btn-nx-outline btn-sm" type="button" data-ask><i class="bi bi-stars"></i> Proponer cambios</button> ' +
+        '<button class="btn-nx btn-sm" type="button" data-apply hidden>Aplicar lo marcado</button></div></form>';
+      document.body.appendChild(sectionAiDialog);
+      sectionAiDialog.querySelector("[data-close]").onclick = function () { sectionAiDialog.close(); };
+    }
+    var d = sectionAiDialog;
+    var ask = d.querySelector("#lbSectionAiAsk");
+    var diff = d.querySelector("[data-diff]");
+    var msgEl = d.querySelector("[data-msg]");
+    var apply = d.querySelector("[data-apply]");
+    d.querySelector("#lbSectionAiTitle").textContent = "Cambiar «" + name + "» con IA";
+    diff.replaceChildren();
+    msgEl.textContent = "";
+    apply.hidden = true;
+    var proposal = [];
+    d.querySelector("[data-ask]").onclick = function () {
+      var button = this;
+      if (ask.value.trim().length < 3) { msgEl.textContent = "Escribí qué querés cambiar."; ask.focus(); return; }
+      button.disabled = true;
+      msgEl.textContent = "La IA está proponiendo cambios…";
+      api("POST", "/api/ia", { tarea: "seccion", cliente: aiClient(), seccion: name, pedido: ask.value.trim(), textos: textos }).then(function (data) {
+        proposal = data.textos.filter(function (t) {
+          var before = textos.find(function (x) { return x.id === t.id; });
+          return before && before.actual !== t.texto;
+        });
+        diff.replaceChildren();
+        msgEl.textContent = proposal.length ? "Marcá los cambios que querés aplicar." : "La IA no propuso cambios. Probá con otro pedido.";
+        proposal.forEach(function (t, n) {
+          var before = textos.find(function (x) { return x.id === t.id; });
+          var row = document.createElement("label");
+          row.className = "lb-section-ai-row";
+          row.innerHTML = '<input type="checkbox" checked data-n="' + n + '"><span><small>' + escapeHtml(before.tipo) + '</small>' +
+            '<del>' + escapeHtml(before.actual) + '</del><ins>' + escapeHtml(t.texto.replace(/\*/g, "")) + '</ins></span>';
+          diff.appendChild(row);
+        });
+        apply.hidden = !proposal.length;
+        if (ai && ai.uso) ai.uso.usadas++;
+      }).catch(function (err) { msgEl.textContent = err.message; })
+        .finally(function () { button.disabled = false; });
+    };
+    apply.onclick = function () {
+      var doc = frameDoc();
+      var sections = doc ? doc.querySelectorAll("body > section.mq-block") : [];
+      var prev = JSON.stringify(state.items);
+      var count = 0;
+      diff.querySelectorAll("input[data-n]").forEach(function (box) {
+        if (!box.checked) return;
+        var t = proposal[Number(box.getAttribute("data-n"))];
+        var key = t.id.split(".")[1];
+        var el = sections[index] && sections[index].querySelector('[data-lb-t="' + key + '"]');
+        if (!el) return;
+        var html = aiHtml(el, t.texto);
+        it.textos = it.textos || {};
+        if (html === originalText(it, key)) delete it.textos[key]; else it.textos[key] = html;
+        if (!Object.keys(it.textos).length) delete it.textos;
+        count++;
+      });
+      d.close();
+      if (!count) return;
+      aiUndo = prev;
+      renderMode();
+      renderOrder();
+      renderPreview();
+      saveDraft();
+      say("Se aplicaron " + count + (count === 1 ? " cambio" : " cambios") + " en «" + name + "».", "ok", { act: "ia-undo", text: "Deshacer" });
+    };
+    d.showModal();
+    ask.focus();
   }
 
   /* IA: arreglar los errores de calidad que se pueden resolver solos */

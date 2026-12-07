@@ -636,6 +636,33 @@ class ApiTest(unittest.TestCase):
         self.team.call("DELETE", "/api/landings/%d" % saved["id"])
         self.team.call("DELETE", "/api/clientes/%d" % client["id"])
 
+    def test_demo_from_url_and_ai_guards(self):
+        anon = Client(self.base, "10.1.0.10")
+        self.assertEqual(anon.call("POST", "/api/demo/leer", {"url": "https://example.com"})[0], 401)
+        status, out = self.team.call("POST", "/api/demo/leer", {"url": "http://169.254.169.254/latest/meta-data/"})
+        self.assertEqual(status, 400, out)
+        self.assertIn("interna", out["error"])
+        status, profile = self.team.call("POST", "/api/demo/leer", {"texto": "Estética Sol\nTratamientos faciales en Palermo.\n- Limpieza facial\n- Masajes"})
+        self.assertEqual(status, 200, profile)
+        self.assertEqual(profile["nombre"], "Estética Sol")
+        status, prospect = self.team.call("POST", "/api/prospectos", {"nombre": "Estética Sol", "linea": "negocios"})
+        self.assertEqual(status, 200, prospect)
+        status, client = self.team.call("POST", "/api/demo/armar", {"nombre": "Estética Sol", "telefono": "4555",
+                                                                     "rubro": "Belleza", "prospecto_id": prospect["id"]})
+        self.assertEqual(status, 200, client)
+        self.assertEqual(client["tipo_cliente"], "demo")
+        status, listed = self.team.call("GET", "/api/prospectos")
+        linked = next(p for p in listed["prospectos"] if p["id"] == prospect["id"])
+        self.assertEqual(linked["demo_cliente_id"], client["id"])
+        self.assertIn("Se armó una demo", linked["acciones"][0]["texto"])
+        status, ia = self.team.call("GET", "/api/ia")
+        self.assertEqual(status, 200)
+        self.assertEqual(set(ia["uso"]) >= {"usadas", "limite", "aviso", "bloqueada"}, True)
+        self.assertEqual(self.team.call("POST", "/api/ia", {"tarea": "seccion", "pedido": "x", "textos": [{"id": "0.1", "actual": "Hola"}]})[0], 400)
+        self.assertEqual(self.team.call("POST", "/api/ia", {"tarea": "seccion", "pedido": "más corto", "textos": []})[0], 400)
+        self.team.call("DELETE", "/api/prospectos/%d" % prospect["id"])
+        self.team.call("DELETE", "/api/clientes/%d" % client["id"])
+
     def test_prospects_follow_up_and_convert(self):
         anon = Client(self.base, "10.1.0.9")
         self.assertEqual(anon.call("GET", "/api/prospectos")[0], 401)
