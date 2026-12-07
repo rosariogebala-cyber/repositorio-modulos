@@ -29,8 +29,11 @@ for (const engine of selected) {
           if (u.origin === base.origin || (u.protocol === 'https:' && allowedStatic.has(u.hostname) && route.request().method() === 'GET' && ['stylesheet','font'].includes(route.request().resourceType()))) return route.continue();
           return route.abort();
         });
-        const anon = await context.request.get(base.origin+'/api/gestion/clientes');
-        assert.equal(anon.status(),401);
+        // A timeout here used to abort the whole run before any page was checked; record it and go on.
+        try {
+          const anon = await context.request.get(base.origin+'/api/gestion/clientes',{timeout:60000});
+          if (anon.status() !== 401) report.push({engine,width,phase:'anonymous-api',failure:'Expected 401, got '+anon.status()});
+        } catch (e) { report.push({engine,width,phase:'anonymous-api',failure:String(e)}); }
         await context.addCookies(Object.entries(JSON.parse(process.env.QA_COOKIES)).map(([name,value])=>({name,value,url:base.origin,httpOnly:true,secure:false})));
         const page = await context.newPage();
         for (const path of ['/maquetas/constructor.html','/maquetas/clientes.html','/maquetas/landings.html','/portal/'+encodeURIComponent(process.env.QA_SLUG)+'/']) {
@@ -183,6 +186,6 @@ for (const engine of selected) {
 }
 fs.writeFileSync('browser-rc-report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify(report,null,2));
-assert.equal(report.length,selected.length*28,'Incomplete browser coverage; inspect browser-rc-report.json');
+assert.equal(report.filter(r=>r.phase!=='anonymous-api').length,selected.length*28,'Incomplete browser coverage; inspect browser-rc-report.json');
 assert.ok(report.every(r=>!r.failure&&!r.errors.length&&r.focus.visible&&!['BODY','HTML'].includes(r.focus.tag)&&!r.overflow&&!r.violations.length),'Browser QA failed; inspect browser-rc-report.json');
 if (selected.length !== Object.keys(engines).length) console.warn('Partial browser audit: remaining engines still require validation.');
