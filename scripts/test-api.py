@@ -636,6 +636,42 @@ class ApiTest(unittest.TestCase):
         self.team.call("DELETE", "/api/landings/%d" % saved["id"])
         self.team.call("DELETE", "/api/clientes/%d" % client["id"])
 
+    def test_prospects_follow_up_and_convert(self):
+        anon = Client(self.base, "10.1.0.9")
+        self.assertEqual(anon.call("GET", "/api/prospectos")[0], 401)
+        self.assertEqual(self.team.call("POST", "/api/prospectos", {"nombre": ""})[0], 400)
+        self.assertEqual(self.team.call("POST", "/api/prospectos", {"nombre": "X", "linea": "otra"})[0], 400)
+        status, row = self.team.call("POST", "/api/prospectos", {
+            "nombre": "Panadería de Prueba", "linea": "negocios", "rubro": "Panadería", "telefono": "11 5555 0000",
+            "sitio": "panaderia.test", "fecha_proximo": "2026-01-10", "proximo_paso": "Mandar WhatsApp"})
+        self.assertEqual(status, 200, row)
+        self.assertEqual(row["estado"], "por_contactar")
+        self.assertEqual(self.team.call("POST", "/api/prospectos", {"nombre": "panadería de prueba", "linea": "negocios"})[0], 409)
+        status, listed = self.team.call("GET", "/api/prospectos")
+        self.assertEqual(status, 200)
+        self.assertIn(row["id"], [p["id"] for p in listed["prospectos"]])
+        self.assertGreaterEqual(listed["resumen"]["vencidos"], 1)
+        status, row = self.team.call("POST", "/api/prospectos/%d/acciones" % row["id"],
+                                     {"tipo": "whatsapp", "fecha": "2026-01-09", "texto": "Le mandé la presentación.",
+                                      "proximo_paso": "Seguimiento", "fecha_proximo": "2026-01-16"})
+        self.assertEqual(status, 200, row)
+        self.assertEqual((row["estado"], row["ultimo_contacto"], row["fecha_proximo"]), ("contactado", "2026-01-09", "2026-01-16"))
+        self.assertEqual(self.team.call("POST", "/api/prospectos/%d/acciones" % row["id"], {"tipo": "fax", "texto": "x"})[0], 400)
+        self.assertEqual(self.team.call("PUT", "/api/prospectos/%d" % row["id"], {"estado": "respondio", "actualizado": 1})[0], 409)
+        status, row = self.team.call("PUT", "/api/prospectos/%d" % row["id"], {"estado": "respondio", "actualizado": row["actualizado"]})
+        self.assertEqual((status, row["estado"]), (200, "respondio"))
+        status, out = self.team.call("POST", "/api/prospectos/%d/convertir" % row["id"])
+        self.assertEqual(status, 200, out)
+        self.assertEqual(out["prospecto"]["estado"], "cliente")
+        client = next(c for c in read_js("lanzate-datos", "data/clientes.js") if c["id"] == out["cliente"]["id"])
+        self.assertEqual(client["telefono"], "")  # sin código de país no pasa; queda en las notas
+        self.assertIn("Teléfono: 11 5555 0000", client["notas"])
+        self.assertEqual(self.team.call("POST", "/api/prospectos/%d/convertir" % row["id"])[0], 409)
+        self.assertEqual(self.team.call("DELETE", "/api/prospectos/%d" % row["id"])[0], 200)
+        self.assertEqual(self.team.call("DELETE", "/api/prospectos/%d" % row["id"])[0], 404)
+        self.team.call("DELETE", "/api/clientes/%d" % out["cliente"]["id"])
+        self.assertEqual(self.team.call("GET", "/maquetas/prospectos.html", raw=True)[0], 200)
+
     def test_gallery_order_updates_only_example_fields(self):
         # El panel manda ejemplo y ejemplo_orden juntos: no debe tratarse como un guardado completo.
         before = next(l for l in read_js("lanzate-datos", "data/landings.js") if l["id"] == self.landing["id"])

@@ -11,6 +11,7 @@
     var entries = [
       ["Resumen", "gestion-clientes.html", /\/gestion-clientes\.html$/],
       ["Clientes", "clientes.html", /\/(?:clientes|cliente)\.html$/],
+      ["Posibles clientes", "prospectos.html", /\/prospectos\.html$/],
       ["Crear landing", "constructor.html", /\/constructor\.html$/],
       ["Landings", "landings.html", /\/landings\.html$/],
       ["Biblioteca", "../index.html", /\/index\.html$/],
@@ -37,7 +38,7 @@
     nav.scrollLeft = left - (nav.clientWidth - currentNav.offsetWidth) / 2;
   }
 
-  var panelPage = /\/(?:constructor|landings|clientes|cliente|gestion-clientes|reglas)\.html$/.test(location.pathname);
+  var panelPage = /\/(?:constructor|landings|clientes|cliente|gestion-clientes|prospectos|reglas)\.html$/.test(location.pathname);
   var SESSION = { ok: true, requiere: false, online: false };
 
   /* Clave del equipo: si no hay sesión, al login */

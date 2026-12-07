@@ -20,6 +20,7 @@ import datetime
 import draft_workflow
 import brand_manual
 import client_management
+import prospects
 import secrets
 import hashlib
 import hmac
@@ -80,6 +81,10 @@ ROUTES = [
     (re.compile(r"^/api/gestion/clientes$"), "gestion-clientes"),
     (re.compile(r"^/api/gestion/clientes/(\d+)$"), "gestion-cliente"),
     (re.compile(r"^/api/gestion/clientes/(\d+)/movimientos$"), "gestion-movimientos"),
+    (re.compile(r"^/api/prospectos$"), "prospectos"),
+    (re.compile(r"^/api/prospectos/(\d+)$"), "prospecto"),
+    (re.compile(r"^/api/prospectos/(\d+)/acciones$"), "prospecto-accion"),
+    (re.compile(r"^/api/prospectos/(\d+)/convertir$"), "prospecto-convertir"),
     (re.compile(r"^/api/clientes$"), "clientes"),
     (re.compile(r"^/api/clientes/(\d+)/plan$"), "plan"),
     (re.compile(r"^/api/clientes/(\d+)/pedidos$"), "pedidos"),
@@ -134,7 +139,7 @@ PANEL_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.
              "media-src 'self' data: blob: https:; frame-src 'self' https://www.google.com https://maps.google.com "
              "https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self'; "
              "worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
-PANEL_PAGES = {"/maquetas/%s.html" % name for name in ("constructor", "landings", "clientes", "cliente", "gestion-clientes", "reglas")}
+PANEL_PAGES = {"/maquetas/%s.html" % name for name in ("constructor", "landings", "clientes", "cliente", "gestion-clientes", "prospectos", "reglas")}
 COOKIE = "lz_sesion"
 SESSION_DAYS = 7
 
@@ -3872,7 +3877,9 @@ ACTION_NAMES = {"clientes": "Alta de cliente", "cliente": "Actualiza cliente", "
                 "duplicate": "Duplica landing", "reglas": "Actualiza reglas", "acceso": "Actualiza acceso al portal",
                 "clave-enviada": "Marca contraseña enviada", "portal-olvide": "Cliente pide su contraseña",
                 "portal-pedidos": "Cliente envía pedido de cambios", "pedido": "Responde pedido de cambios",
-                "portal-clave": "Cliente cambia su contraseña"}
+                "portal-clave": "Cliente cambia su contraseña", "prospectos": "Suma posible cliente",
+                "prospecto": "Actualiza posible cliente", "prospecto-accion": "Registra acción con posible cliente",
+                "prospecto-convertir": "Pasa posible cliente a Clientes"}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -4140,7 +4147,8 @@ class Handler(SimpleHTTPRequestHandler):
             return None
         result = self.dispatch(method, name, ident, query)
         if method != "GET" and name not in ("publicar", "portal-login", "portal-logout"):
-            action = "Borra " + ("cliente" if name == "cliente" else "landing") if method == "DELETE" else ACTION_NAMES.get(name, "Actualiza datos")
+            action = ("Borra " + {"cliente": "cliente", "prospecto": "posible cliente"}.get(name, "landing")
+                      if method == "DELETE" else ACTION_NAMES.get(name, "Actualiza datos"))
             FILES.commit(action + " desde el panel")
         return result
 
@@ -4254,6 +4262,21 @@ class Handler(SimpleHTTPRequestHandler):
                 return client_management.save_settings(sys.modules[__name__], ident, self.read_json())
         if name == "gestion-movimientos" and method == "POST":
             return client_management.movement(sys.modules[__name__], ident, self.read_json())
+        if name == "prospectos":
+            if method == "GET":
+                return prospects.listing(sys.modules[__name__])
+            if method == "POST":
+                return prospects.create(sys.modules[__name__], self.read_json())
+        if name == "prospecto":
+            if method == "PUT":
+                return prospects.update(sys.modules[__name__], ident, self.read_json())
+            if method == "DELETE":
+                prospects.delete(sys.modules[__name__], ident)
+                return {"ok": True}
+        if name == "prospecto-accion" and method == "POST":
+            return prospects.add_action(sys.modules[__name__], ident, self.read_json())
+        if name == "prospecto-convertir" and method == "POST":
+            return prospects.convert(sys.modules[__name__], ident)
         if name == "clientes":
             if method == "GET":
                 return list_clients()

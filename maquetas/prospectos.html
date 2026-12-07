@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Posibles clientes · Lanzate</title>
+  <link rel="icon" href="../assets/favicon-lanzate.svg" type="image/svg+xml">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
+  <link href="css/lanzate.css?v=ficha-1" rel="stylesheet">
+  <link href="css/gestion-clientes.css?v=2" rel="stylesheet">
+  <link href="css/prospectos.css?v=1" rel="stylesheet">
+</head>
+<body class="lib-page pf-page" data-page="prospectos">
+  <a class="lib-skip-link" href="#contenido-principal">Saltar al contenido</a>
+  <header class="lib-header">
+    <a class="lib-brand" href="gestion-clientes.html">LANZATE</a>
+    <nav aria-label="Navegación principal">
+      <a href="gestion-clientes.html">Resumen</a>
+      <a href="clientes.html">Clientes</a>
+      <a class="is-current" aria-current="page" href="prospectos.html">Posibles clientes</a>
+      <a href="landings.html">Landings</a>
+      <a href="reglas.html">Reglas</a>
+    </nav>
+    <a class="btn-nx btn-sm" href="constructor.html">+ Crear landing</a>
+  </header>
+  <main class="pf-main gc-main pr-main" id="contenido-principal" tabindex="-1">
+    <div class="pf-head">
+      <div><p class="lb-kicker">Ventas · Seguimiento</p>
+        <h1 class="pf-title">Posibles clientes</h1>
+        <p class="pf-sub">Agencias para Studio y comercios para Negocios: a quién contactaste, qué pasó y cuál es el próximo paso.</p>
+      </div>
+      <button class="btn-nx" type="button" data-pr-new><i class="bi bi-plus-lg" aria-hidden="true"></i> Nuevo posible cliente</button>
+    </div>
+
+    <section class="pr-kpis" aria-label="Resumen de posibles clientes" data-pr-kpis></section>
+    <p role="status" aria-live="polite" class="gc-status" data-pr-status>Cargando…</p>
+
+    <div class="gc-filters pr-filters">
+      <label for="prSearch">Buscar
+        <input id="prSearch" class="lb-input" type="search" placeholder="Nombre, rubro, contacto o notas" data-pr-search>
+      </label>
+      <label for="prLinea">Línea
+        <select id="prLinea" class="lb-input" data-pr-linea>
+          <option value="">Studio y Negocios</option>
+          <option value="studio">Studio (agencias)</option>
+          <option value="negocios">Negocios (comercios)</option>
+        </select>
+      </label>
+      <label for="prEstado">Estado
+        <select id="prEstado" class="lb-input" data-pr-estado>
+          <option value="abiertos">En curso</option>
+          <option value="">Todos</option>
+          <option value="por_contactar">Por contactar</option>
+          <option value="contactado">Contactado</option>
+          <option value="respondio">Respondió</option>
+          <option value="propuesta">Propuesta enviada</option>
+          <option value="cliente">Cliente</option>
+          <option value="descartado">Descartado</option>
+          <option value="vencidos">Seguimiento vencido</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="gc-table-wrap" tabindex="0" role="region" aria-label="Tabla desplazable de posibles clientes">
+      <table class="gc-table pr-table">
+        <caption class="visually-hidden">Posibles clientes, su estado y el próximo paso</caption>
+        <thead><tr><th scope="col">Posible cliente</th><th scope="col">Estado</th><th scope="col">Próximo paso</th><th scope="col">Último contacto</th><th scope="col">Contacto</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead>
+        <tbody data-pr-rows></tbody>
+      </table>
+    </div>
+    <p class="pf-empty" data-pr-empty hidden>No hay posibles clientes con estos filtros.</p>
+  </main>
+
+  <dialog class="lb-dialog pr-dialog" aria-labelledby="prFormTitle" data-pr-form-dialog>
+    <form method="dialog" class="pr-form" data-pr-form novalidate>
+      <div class="lb-dialog-head"><h2 id="prFormTitle" data-pr-form-title>Nuevo posible cliente</h2>
+        <button class="lb-icon-btn" type="button" data-pr-close aria-label="Cerrar"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
+      <div class="pr-grid">
+        <label class="pr-wide">Nombre <input class="lb-input" name="nombre" required maxlength="120"></label>
+        <label>Línea <select class="lb-input" name="linea"><option value="negocios">Negocios (comercio local)</option><option value="studio">Studio (agencia)</option></select></label>
+        <label>Rubro o especialidad <input class="lb-input" name="rubro" maxlength="120" placeholder="Barbería, playable ads…"></label>
+        <label>Estado <select class="lb-input" name="estado">
+          <option value="por_contactar">Por contactar</option><option value="contactado">Contactado</option><option value="respondio">Respondió</option>
+          <option value="propuesta">Propuesta enviada</option><option value="cliente">Cliente</option><option value="descartado">Descartado</option></select></label>
+        <label>Prioridad <select class="lb-input" name="prioridad"><option value="">Sin definir</option><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option></select></label>
+        <label>Persona de contacto <input class="lb-input" name="contacto" maxlength="120"></label>
+        <label>Email <input class="lb-input" name="email" type="email" maxlength="160"></label>
+        <label>Teléfono o WhatsApp <input class="lb-input" name="telefono" maxlength="40" placeholder="+54 11 5555-0000"></label>
+        <label>Sitio web <input class="lb-input" name="sitio" maxlength="300" placeholder="https://"></label>
+        <label>Instagram <input class="lb-input" name="instagram" maxlength="120" placeholder="@usuario"></label>
+        <label>LinkedIn <input class="lb-input" name="linkedin" maxlength="300" placeholder="https://linkedin.com/…"></label>
+        <label>Ubicación <input class="lb-input" name="ubicacion" maxlength="120" placeholder="Caballito, CABA · Londres, UK"></label>
+        <label class="pr-wide">Qué ofrecerle <input class="lb-input" name="que_ofrecer" maxlength="300"></label>
+        <label>Próximo paso <input class="lb-input" name="proximo_paso" maxlength="200" placeholder="Mandar mensaje por LinkedIn"></label>
+        <label>Fecha del próximo paso <input class="lb-input" name="fecha_proximo" type="date"></label>
+        <label class="pr-wide">Notas <textarea class="lb-input" name="notas" rows="3" maxlength="1500"></textarea></label>
+        <label class="pr-wide">Origen <input class="lb-input" name="origen" maxlength="120" placeholder="Búsqueda semanal, recomendación, Instagram…"></label>
+      </div>
+      <p class="pr-error" role="alert" data-pr-form-error></p>
+      <div class="pr-dialog-foot">
+        <button class="lb-act is-danger" type="button" data-pr-delete hidden><i class="bi bi-trash3" aria-hidden="true"></i> Eliminar</button>
+        <span class="pr-spacer"></span>
+        <button class="btn-nx-outline" type="button" data-pr-close>Cancelar</button>
+        <button class="btn-nx" type="submit">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="lb-dialog pr-dialog pr-history-dialog" aria-labelledby="prHistTitle" data-pr-hist-dialog>
+    <div class="lb-dialog-head"><div><p class="lb-kicker" data-pr-hist-kicker></p><h2 id="prHistTitle" data-pr-hist-title>Historial</h2></div>
+      <button class="lb-icon-btn" type="button" data-pr-close aria-label="Cerrar"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
+    <form class="pr-action-form" data-pr-action-form novalidate>
+      <h3>Registrar una acción</h3>
+      <div class="pr-grid">
+        <label>Qué hiciste <select class="lb-input" name="tipo">
+          <option value="email">Mandé un email</option><option value="whatsapp">Mandé un WhatsApp</option><option value="linkedin">Escribí por LinkedIn</option>
+          <option value="llamada">Llamé</option><option value="reunion">Tuvimos una reunión</option><option value="propuesta">Mandé la propuesta</option><option value="nota">Solo una nota</option></select></label>
+        <label>Fecha <input class="lb-input" name="fecha" type="date"></label>
+        <label class="pr-wide">Qué pasó <textarea class="lb-input" name="texto" rows="2" maxlength="1000" required placeholder="Le mandé el mensaje de presentación con el link a las demos."></textarea></label>
+        <label>Próximo paso <input class="lb-input" name="proximo_paso" maxlength="200" placeholder="Hacer seguimiento"></label>
+        <label>Para cuándo <input class="lb-input" name="fecha_proximo" type="date"></label>
+      </div>
+      <p class="pr-error" role="alert" data-pr-action-error></p>
+      <div class="pr-dialog-foot"><span class="pr-spacer"></span><button class="btn-nx" type="submit">Registrar</button></div>
+    </form>
+    <h3 class="pr-hist-title">Historial</h3>
+    <ol class="pr-timeline" data-pr-timeline></ol>
+    <div class="pr-dialog-foot pr-convert-row">
+      <p data-pr-convert-note>¿Ya te contrató? Pasalo a Clientes con los datos que tenés.</p>
+      <button class="btn-nx-outline" type="button" data-pr-convert><i class="bi bi-person-check" aria-hidden="true"></i> Pasar a Clientes</button>
+    </div>
+  </dialog>
+
+  <script src="js/plataforma.js?v=ficha-2"></script>
+  <script src="js/prospectos.js?v=1"></script>
+</body>
+</html>
