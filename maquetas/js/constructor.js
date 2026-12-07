@@ -1120,8 +1120,10 @@
         else if (pillIcon) pillIcon.remove();
         return;
       }
-      card.querySelector("h3").textContent = parts[0];
-      card.querySelector("p").textContent = parts[1] || choice.lead;
+      var head = card.querySelector("h3") || card.querySelector(".hero-stat-n");
+      var body = card.querySelector("p:not(.hero-stat-n)");
+      if (head) head.textContent = parts[0];
+      if (body) body.textContent = parts[1] || choice.lead;
       var icon = card.querySelector(".bi");
       var name = templateCycle(choice.icons, index);
       if (icon && name) icon.className = "bi bi-" + name;

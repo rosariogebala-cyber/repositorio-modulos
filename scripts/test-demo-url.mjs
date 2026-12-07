@@ -37,6 +37,7 @@ test("ninguna plantilla deja reseñas, cifras, precios ni equipo inventados", ()
       assert.equal(choice.name, "Comercio Real", label);
       assert.ok(!choice.sections.some((s) => demo.FAKE_SECTIONS.test(s.m)), label + ": quedó una sección inventada");
       assert.ok(!choice.quotes && !choice.people, label + ": quedaron testimonios");
+      assert.notEqual(choice.hero, "datos", label + ": portada con cifras");
       const texts = [choice.title, choice.lead, choice.action, choice.closing].concat(choice.highlights || []);
       choice.sections.forEach((s) => {
         texts.push(s.title || "", s.lead || "");

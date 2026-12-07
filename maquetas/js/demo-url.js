@@ -86,6 +86,7 @@
     }
     if (NUMBERS.test(choice.title)) choice.title = profile.nombre;
     revisar.push("Título de la portada («" + choice.title.replace(/\*/g, "") + "»): sugerido por la plantilla.");
+    if (choice.hero === "datos") choice.hero = "media";   // la portada con cifras mostraría números inventados
     choice.action = clean(choice.action) || GENERIC_ACTION;
     choice.closing = clean(choice.closing) || "¿Hablamos?";
     var before = (choice.highlights || []).length;
@@ -173,6 +174,7 @@
     var buildForm = dialog.querySelector('[data-step="armar"]');
     var profile = null;
     var detected = null;
+    var created = null;
 
     dialog.querySelectorAll("[data-close]").forEach(function (b) { b.onclick = function () { dialog.close(); }; });
     dialog.querySelector("[data-back]").onclick = function () { buildForm.hidden = true; readForm.hidden = false; };
@@ -191,6 +193,7 @@
       C.api("POST", "/api/demo/leer", body).then(function (data) {
         busy(readForm, false);
         profile = data;
+        created = null;
         if (request && request.nombre && !profile.nombre) profile.nombre = request.nombre;
         showProfile();
       }).catch(function (err) { busy(readForm, false, err.message); });
@@ -268,7 +271,10 @@
         usar_logo: !!(f.usar_logo && f.usar_logo.checked), prospecto_id: request && request.prospecto
       });
       busy(buildForm, true, "Creando el cliente demo…");
-      C.api("POST", "/api/demo/armar", payload).then(function (client) {
+      // Si el armado falló después de crear el cliente, el reintento usa el mismo cliente en vez de duplicarlo.
+      var reuse = created && created.nombre === edited.nombre ? Promise.resolve(created) : C.api("POST", "/api/demo/armar", payload);
+      reuse.then(function (client) {
+        created = client;
         return C.applyDemo(result.choice, client.id).then(function () {
           dialog.close();
           var text = "Demo armada para «" + client.nombre + "». Revisá antes de mostrarla: " + result.revisar.join(" ") +
