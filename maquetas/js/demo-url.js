@@ -188,7 +188,8 @@
       '<button class="lb-dialog-close" type="button" data-close aria-label="Cerrar"><i class="bi bi-x-lg"></i></button></div>' +
       '<ul class="lb-demo-warn" data-warn></ul><div class="lb-demo-grid" data-fields></div>' +
       '<label class="lb-label lb-label-gap" for="lbDemoRubro">Rubro</label><select class="lb-input" id="lbDemoRubro" name="rubro"></select><small class="lb-demo-src" data-rubro-note></small>' +
-      '<label class="lb-label lb-label-gap" for="lbDemoTpl">Plantilla</label><select class="lb-input" id="lbDemoTpl" name="plantilla"></select><p class="lb-demo-structure" data-structure aria-live="polite"></p>' +
+      '<label class="lb-label lb-label-gap" for="lbDemoTpl">Plantilla</label><select class="lb-input" id="lbDemoTpl" name="plantilla"></select><p class="lb-label lb-label-gap" id="lbDemoDir">Dirección creativa</p><div class="lb-directions" role="radiogroup" aria-labelledby="lbDemoDir" data-directions></div>' +
+      '<p class="lb-demo-structure" data-structure aria-live="polite"></p>' +
       '<label class="lb-label lb-label-gap" for="lbDemoServ">Servicios o productos (uno por línea)</label><textarea class="lb-input" id="lbDemoServ" name="servicios" rows="4"></textarea><small class="lb-demo-src" data-serv-src></small>' +
       '<div data-brand></div><p class="lb-msg" role="status" aria-live="polite" data-msg></p>' +
       '<div class="lb-ia-foot"><button class="btn-nx-outline btn-sm" type="button" data-back>Volver</button> <button class="btn-nx btn-sm" type="submit"><i class="bi bi-magic"></i> Armar demo</button></div></form>';
@@ -249,6 +250,46 @@
       );
     }
 
+    /* Tres direcciones creativas: otra plantilla del rubro y otro uso del color en cada una. */
+    var DIRECTIONS = [
+      { name: "Clara", hint: "Fondo blanco, bandas suaves", ambiente: "claro", ritmo: "alternado" },
+      { name: "Cálida", hint: "Crema y arena", ambiente: "calido", ritmo: "alternado" },
+      { name: "Intensa", hint: "Mucho color de la marca", ambiente: "marca", ritmo: "contraste" }
+    ];
+    var direction = 0;
+    function brandColor() {
+      var f = buildForm.elements;
+      return (!f.usar_colores || f.usar_colores.checked) && (profile.colores || [])[0] || "#5a3df2";
+    }
+    function renderDirections() {
+      var box = dialog.querySelector("[data-directions]");
+      var category = categories.find(function (c) { return c.id === buildForm.elements.rubro.value; });
+      box.replaceChildren();
+      if (!category) return;
+      var base = pickTemplate(category, profile);
+      var color = brandColor();
+      DIRECTIONS.forEach(function (d, index) {
+        var tpl = (base + index) % category.templates.length;
+        var page = { claro: "#ffffff", calido: "#fbf8f3", marca: "#ffffff" }[d.ambiente];
+        var band = { claro: "#f1f0f4", calido: "#f3ebdf", marca: color }[d.ambiente];
+        var button = el("button", { type: "button", class: "lb-direction", role: "radio", "aria-checked": String(index === direction) }, [
+          el("span", { class: "lb-direction-mini", "aria-hidden": "true", style: "background:" + page }, [
+            el("i", { style: "background:" + color }), el("b", { style: "background:" + band })
+          ]),
+          el("strong", { text: d.name }),
+          el("small", { text: category.templates[tpl].name + " · " + d.hint })
+        ]);
+        button.onclick = function () {
+          direction = index;
+          buildForm.elements.plantilla.value = String(tpl);
+          renderDirections();
+          renderStructure();
+        };
+        box.appendChild(button);
+        if (index === direction) buildForm.elements.plantilla.value = String(tpl);
+      });
+    }
+
     function showProfile() {
       var warn = dialog.querySelector("[data-warn]");
       warn.replaceChildren.apply(warn, (profile.avisos || []).map(function (text) { return el("li", { text: text }); }));
@@ -276,12 +317,14 @@
       note.textContent = detected.seguro ? "Detectado por palabras de la web. Cambialo si no corresponde." :
         detected.candidatos.length ? "No estamos seguros. Opciones posibles: " + detected.candidatos.map(function (c) { return c.nombre; }).join(", ") + "." :
         "No encontramos palabras del rubro: elegilo vos.";
-      rubro.onchange = function () { if (rubro.value) renderTemplates(); renderStructure(); };
+      direction = 0;
+      rubro.onchange = function () { if (rubro.value) renderTemplates(); direction = 0; renderDirections(); renderStructure(); };
       buildForm.elements.plantilla.onchange = renderStructure;
       buildForm.oninput = function (event) { if (/^(direccion|telefono|whatsapp|email|servicios)$/.test(event.target.name)) renderStructure(); };
       if (rubro.value) renderTemplates(); else buildForm.elements.plantilla.replaceChildren(new Option("Primero elegí el rubro", ""));
 
       buildForm.elements.servicios.value = (profile.servicios || []).join("\n");
+      renderDirections();
       renderStructure();
       dialog.querySelector("[data-serv-src]").textContent = profile.fuentes && profile.fuentes.servicios ? "Fuente: " + profile.fuentes.servicios + ". Borrá lo que no sea un servicio." : "No encontrados. Podés escribirlos.";
 
@@ -318,7 +361,8 @@
       var reuse = created && created.nombre === edited.nombre ? Promise.resolve(created) : C.api("POST", "/api/demo/armar", payload);
       reuse.then(function (client) {
         created = client;
-        return C.applyDemo(result.choice, client.id).then(function () {
+        var look = DIRECTIONS[direction];
+        return C.applyDemo(result.choice, client.id, { name: look.name, ambiente: look.ambiente, ritmo: look.ritmo }).then(function () {
           dialog.close();
           if (!C.saved()) return; // el constructor ya mostró por qué no se pudo guardar
           var text = "Demo armada y guardada en Mis demos para «" + client.nombre + "». Revisá antes de mostrarla: " + result.revisar.join(" ") +

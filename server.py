@@ -22,6 +22,7 @@ import brand_manual
 import client_management
 import prospects
 import demo_url
+import notify
 import secrets
 import hashlib
 import hmac
@@ -1102,6 +1103,9 @@ def record_lead(data, ip=""):
     lead = {"id": lead_id, "fecha": now_ms(), "landing": landing["nombre"], "landing_id": landing_id,
             "tipo": "turno" if data.get("tipo") == "turno" else "contacto", "datos": clean, "estado": "nueva"}
     RECORD.hset("lz:c:%d" % landing["cliente_id"], lead_id, json.dumps(lead, ensure_ascii=False))
+    if notify.configured():
+        client = next((c for c in read_data("clientes", []) if c["id"] == landing["cliente_id"]), None)
+        notify.send_lead(client, lead)
     return {"ok": True}
 
 

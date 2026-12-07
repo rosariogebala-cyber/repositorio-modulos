@@ -26,7 +26,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Dependencias de Node (armador de landings)
         run: npm ci --no-audit --no-fund
-      - run: python -m py_compile server.py draft_workflow.py client_management.py prospects.py demo_url.py api/index.py scripts/migrar-datos.py scripts/servicios_simulados.py scripts/test-api.py scripts/sync-modules.py
+      - run: python -m py_compile server.py draft_workflow.py client_management.py prospects.py demo_url.py notify.py api/index.py scripts/migrar-datos.py scripts/servicios_simulados.py scripts/test-api.py scripts/sync-modules.py
       - run: for file in js/*.js maquetas/js/*.js api/*.mjs scripts/*.mjs; do node --check "$file" || exit 1; done
       - run: python scripts/sync-modules.py --check
       - run: python scripts/check-landing-quality.py
@@ -37,7 +37,7 @@ jobs:
       - name: Alertas automáticas de clientes (reglas y fechas)
         run: python scripts/test-client-alerts.py
       - name: Demo desde una URL (lectura segura, datos ocultos y alta del cliente demo)
-        run: python scripts/test-demo-url.py && node --test scripts/test-demo-url.mjs
+        run: python scripts/test-demo-url.py && python scripts/test-sprint3.py && node --test scripts/test-demo-url.mjs
       - name: Pruebas de la API (login, límites, guardados, portal, pedidos, publicar y armado desde los datos)
         run: python scripts/test-api.py
       - name: Armador de landings (el mismo del constructor, en Node)

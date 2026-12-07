@@ -4934,7 +4934,7 @@
   }
 
   /* Demo desde una URL (demo-url.js): aplica la plantilla ya completada con los datos del comercio al cliente demo recién creado. */
-  function applyDemo(choice, clienteId) {
+  function applyDemo(choice, clienteId, combo) {
     return loadClients().then(function () {
       var client = clients.find(function (c) { return c.id === clienteId; });
       var items = client && categoryTemplateItems(choice, client);
@@ -4945,6 +4945,12 @@
       state.items = items;
       state.ignorados = [];
       state.colores = inheritClientBrand(currentClient(), suggestedStyleColors(templateStyle(choice), choice.font));
+      if (combo) {
+        var tipografia = state.colores.tipografia;
+        applyCombo(Object.assign({ marca: normalizeHex(client.color_primario) || state.colores.marca }, combo));
+        state.colores.tipografia = tipografia;
+        paletteUndo = [];
+      }
       /* Plan: el más chico que alcance para las secciones de la demo, así se guarda sola en Mis demos. */
       var count = countPlanSections(state.items);
       var plans = landingPlans.slice().sort(function (a, b) { return (a.secciones || 0) - (b.secciones || 0); });
@@ -5206,6 +5212,23 @@
     var errors = report.errores || [], warnings = report.advertencias || [];
     workflowText(workflowReport, "h2", "Control de calidad");
     workflowText(workflowReport, "p", errors.length ? "Hay correcciones obligatorias antes de aprobar." : "Sin errores bloqueantes detectados en el borrador guardado.", errors.length ? "lz-quality-block" : "lz-quality-ok");
+    if (report.puntajes) {
+      var scoreBox = document.createElement("div");
+      scoreBox.className = "lz-score";
+      var total = document.createElement("p");
+      total.className = "lz-score-total is-" + (report.puntaje >= 85 ? "ok" : report.puntaje >= 70 ? "mid" : "low");
+      total.innerHTML = "<b>" + report.puntaje + "</b><span>/100 · " + (report.puntaje >= 85 ? "Lista para revisar" : report.puntaje >= 70 ? "Con mejoras pendientes" : "Hay que corregir antes de publicar") + "</span>";
+      scoreBox.appendChild(total);
+      report.puntajes.forEach(function (row) {
+        var line = document.createElement("div");
+        line.className = "lz-score-row";
+        line.innerHTML = '<span>' + escapeHtml(row.categoria) + '</span><span class="lz-score-bar"><i style="width:' + row.puntaje + '%" class="is-' +
+          (row.puntaje >= 85 ? "ok" : row.puntaje >= 70 ? "mid" : "low") + '"></i></span><b>' + row.puntaje + "</b>";
+        line.title = row.errores + " obligatorias · " + row.advertencias + " recomendadas";
+        scoreBox.appendChild(line);
+      });
+      workflowReport.appendChild(scoreBox);
+    }
     workflowText(workflowReport, "p", "Plan " + (report.plan || "Sin definir") + " · " + report.secciones + "/" + report.limite + " secciones de contenido. " + (report.secciones > report.limite ? "Requiere aprobación de adicionales." : "Dentro del cupo."));
     function group(title, entries, mandatory) {
       workflowText(workflowReport, "h3", title + " (" + entries.length + ")");
