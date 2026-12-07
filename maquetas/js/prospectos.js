@@ -116,8 +116,8 @@
         "<td>" + (p.ultimo_contacto ? dateLabel(p.ultimo_contacto) : '<span class="gc-muted">Nunca</span>') +
           ((p.acciones || []).length ? '<span class="gc-muted">' + p.acciones.length + " acci" + (p.acciones.length === 1 ? "ón" : "ones") + "</span>" : "") + "</td>" +
         "<td>" + contactLinks(p) + "</td>" +
-        '<td class="pr-row-actions"><button class="btn-nx btn-sm" type="button" data-pr-hist><i class="bi bi-plus-lg" aria-hidden="true"></i> Acción</button>' +
-          '<button class="lb-icon-btn" type="button" data-pr-edit aria-label="Editar ' + esc(p.nombre) + '"><i class="bi bi-pencil" aria-hidden="true"></i></button></td>' +
+        '<td><div class="pr-row-actions"><button class="btn-nx btn-sm" type="button" data-pr-hist><i class="bi bi-plus-lg" aria-hidden="true"></i> Acción</button>' +
+          '<button class="lb-icon-btn" type="button" data-pr-edit aria-label="Editar ' + esc(p.nombre) + '"><i class="bi bi-pencil" aria-hidden="true"></i></button></div></td>' +
         "</tr>";
     }).join("");
     if (!state.list.length) setStatus("Todavía no hay posibles clientes. Sumá el primero o esperá la búsqueda de los miércoles.");

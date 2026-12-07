@@ -18,6 +18,7 @@
 .pr-table { min-width: 980px; }
 .pr-table td { vertical-align: middle; }
 .pr-table td:first-child { min-width: 260px; }
+.pr-table td:nth-child(5) { min-width: 170px; }
 .pr-name { display: flex; gap: 6px; margin-bottom: 4px; }
 .pr-line, .pr-prio { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
 .pr-line.is-studio { background: #0e1130; color: #d5f660; }
@@ -41,8 +42,8 @@
 .pr-links { display: flex; flex-wrap: wrap; gap: 4px; }
 .pr-links a { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #f4f2ee; color: #2b2f52; text-decoration: none !important; }
 .pr-links a:hover { background: #ebe6ff; color: #4128d1; }
-.pr-row-actions { white-space: nowrap; text-align: right; }
-.pr-row-actions > * + * { margin-left: 6px; }
+.pr-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.pr-row-actions .lb-icon-btn { flex: 0 0 auto; width: 40px; height: 40px; }
 
 .pr-dialog { width: min(720px, calc(100vw - 24px)); }
 .pr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
