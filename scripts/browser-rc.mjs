@@ -94,7 +94,10 @@ for (const engine of selected) {
           await review.click();
           await panel.getByRole('heading',{name:'Control de calidad',exact:true}).waitFor();
           assert.equal(await panel.getByText('Falta la descripción para Google',{exact:true}).count(),0);
-          assert.ok(await page.locator('[data-lb-publish-one]').isDisabled());
+          // Barra simple: «Publicar» reemplaza a enviar a revisión y aprobar (pasa por la revisión de calidad).
+          assert.ok(await page.locator('[data-lb-publish-one]').isVisible());
+          assert.ok(await page.locator('[data-lb-review]').isHidden());
+          assert.ok(await page.locator('[data-lb-approve]').isHidden());
           const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
           report.push({engine,width,path:qualityPath,errors:qualityErrors,focus,overflow,violations:results.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})),incomplete:results.incomplete.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))});
         } catch(e) { report.push({engine,width,path:qualityPath,failure:String(e),errors:qualityErrors}); }
