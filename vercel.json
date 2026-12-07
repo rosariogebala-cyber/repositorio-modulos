@@ -15,6 +15,18 @@
   },
   "rewrites": [
     {
+      "source": "/negocios/",
+      "destination": "/negocios/index.html"
+    },
+    {
+      "source": "/negocios/rubros/:slug/",
+      "destination": "/negocios/rubros/:slug/index.html"
+    },
+    {
+      "source": "/negocios/proyectos/:slug/",
+      "destination": "/negocios/proyectos/:slug/index.html"
+    },
+    {
       "source": "/site_demo/",
       "destination": "/site_demo/index.html"
     },
@@ -144,6 +156,21 @@
     {
       "source": "/site_demo",
       "destination": "/site_demo/",
+      "permanent": false
+    },
+    {
+      "source": "/negocios",
+      "destination": "/negocios/",
+      "permanent": false
+    },
+    {
+      "source": "/negocios/rubros/:slug",
+      "destination": "/negocios/rubros/:slug/",
+      "permanent": false
+    },
+    {
+      "source": "/negocios/proyectos/:slug",
+      "destination": "/negocios/proyectos/:slug/",
       "permanent": false
     }
   ]
