@@ -4439,14 +4439,18 @@
                      revision: "En revisión · no publicado",
                      aprobado: "Aprobado · pendiente de publicar" };
       workflowState.textContent = labels[stage] || "Borrador";
-      workflowEl.hidden = clientMode() || REBUILD;
-      draftPreviewBtn.disabled = busy || !editing || stage === "sin_borrador";
-      publishedPreviewBtn.disabled = busy || !editing || stage === "sin_borrador" || !state.publicada;
-      qaReviewBtn.disabled = busy || !editing || stage === "sin_borrador";
-      discardBtn.disabled = busy || !editing || stage === "sin_borrador";
-      reviewBtn.disabled = busy || dirty || !editing || stage !== "borrador";
-      approveBtn.disabled = busy || dirty || !editing || stage !== "revision";
-      publishOneBtn.disabled = busy || dirty || !editing || stage !== "aprobado";
+      /* Solo se muestra lo que se puede hacer ahora. Revisión y aprobación quedan en un solo paso: «Publicar». */
+      var pending = editing && stage !== "sin_borrador";
+      var demo = client && client.tipo_cliente === "demo";
+      workflowEl.hidden = clientMode() || REBUILD || (!pending && !state.publicada);
+      draftPreviewBtn.hidden = qaReviewBtn.hidden = discardBtn.hidden = publishOneBtn.hidden = !pending;
+      publishedPreviewBtn.hidden = !pending || !state.publicada;
+      reviewBtn.hidden = approveBtn.hidden = true;
+      draftPreviewBtn.disabled = qaReviewBtn.disabled = discardBtn.disabled = publishedPreviewBtn.disabled = busy;
+      publishOneBtn.disabled = busy || dirty;
+      publishOneBtn.textContent = demo ? (state.publicada ? "Actualizar link de la demo" : "Publicar link de la demo") : (state.publicada ? "Publicar cambios" : "Publicar");
+      publishOneBtn.className = demo ? "btn-nx-outline btn-sm" : "btn-nx btn-sm";
+      publishOneBtn.title = dirty ? "Guardá el borrador para publicar" : "";
     }
     clientReview.hidden = !clientMode() || !editing || !portalRevision;
     if (!clientReview.hidden) {
@@ -4993,9 +4997,49 @@
   approveBtn.addEventListener("click", function () {
     moveWorkflow("aprobar", "¿Aprobás esta versión para publicarla? Comprobá antes la vista previa y los textos.");
   });
+  /* Publicar en un paso: primero la revisión de calidad; si no hay errores, revisión + aprobación + publicación seguidas. */
+  var publishAfterQa = false;
   publishOneBtn.addEventListener("click", function () {
-    moveWorkflow("publicar", "¿Publicar ahora la versión aprobada? Esta acción actualiza la web del cliente.");
+    publishAfterQa = true;
+    workflowQuality();
   });
+  function publishNow() {
+    if (!state.landingId || !state.borradorRevision || isDirty()) {
+      say("Guardá primero los cambios del borrador para publicar.", "warn");
+      return;
+    }
+    var steps = { borrador: ["revision", "aprobar", "publicar"], revision: ["aprobar", "publicar"], aprobado: ["publicar"] }[state.borradorEstado];
+    if (!steps) return;
+    var demo = (currentClient() || {}).tipo_cliente === "demo";
+    if (!window.confirm(demo ? "¿Publicar la demo? Queda en un link que podés mandarle al comercio." :
+        state.publicada ? "¿Publicar los cambios? La web del cliente se actualiza." : "¿Publicar esta landing? Queda visible en su dirección.")) return;
+    var extras = steps.indexOf("aprobar") !== -1 && planSectionWarning().extra;
+    if (extras && !window.confirm("Esta landing supera el plan. ¿Confirmás que el cliente aprobó las secciones adicionales y su presupuesto?")) return;
+    busy = true;
+    renderMode();
+    var id = state.landingId;
+    steps.reduce(function (chain, next) {
+      return chain.then(function () {
+        var body = { revision: state.borradorRevision };
+        if (next === "aprobar" && extras) body.aprobar_adicionales = true;
+        return api("POST", "/api/landings/" + id + "/" + next, body).then(function (data) {
+          state.borradorEstado = data.borrador_estado || "sin_borrador";
+          state.borradorRevision = data.borrador_revision || null;
+          if (next === "publicar") {
+            state.publicada = true;
+            state.urlPublicada = data.url || state.urlPublicada;
+          }
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      workflowReport.hidden = true;
+      say("Publicado. Verificá el sitio cuando termine el despliegue (1 o 2 minutos).", "ok",
+          state.urlPublicada ? { href: state.urlPublicada, text: "Ver sitio publicado", blank: true } : null);
+      renderSaved();
+    }).catch(function (err) {
+      say(err.message, "warn");
+    }).finally(function () { busy = false; renderMode(); });
+  }
   draftPreviewBtn.addEventListener("click", function () {
     if (!state.landingId) return;
     window.open("/api/landings/" + state.landingId + "/borrador/vista", "_blank", "noopener,noreferrer");
@@ -5124,10 +5168,20 @@
     group("Correcciones obligatorias", errors, true);
     group("Mejoras recomendadas", warnings, false);
     workflowText(workflowReport, "p", "La comprobación automática no certifica WCAG 2.2 AA. Revisá accesibilidad, contenido y navegación manualmente antes de publicar.");
+    if (publishAfterQa) {
+      publishAfterQa = false;
+      if (errors.length) {
+        workflowText(workflowReport, "p", "Para publicar, corregí primero lo obligatorio, guardá y volvé a tocar «Publicar».", "lz-quality-block");
+      } else {
+        var go = workflowButton(publishOneBtn.textContent, publishNow);
+        go.className = "btn-nx btn-sm";
+        workflowReport.appendChild(go);
+      }
+    }
     workflowReport.appendChild(workflowButton("Volver a validar", workflowQuality));
     workflowReport.appendChild(workflowButton("Cerrar", function () { workflowReport.hidden = true; qaReviewBtn.focus(); }));
   }
-  qaReviewBtn.addEventListener("click", workflowQuality);
+  qaReviewBtn.addEventListener("click", function () { publishAfterQa = false; workflowQuality(); });
   publishedPreviewBtn.addEventListener("click", function () {
     if (!state.landingId || !state.publicada || !state.urlPublicada) return;
     compareDialog.querySelector("[data-lb-compare-draft]").src =

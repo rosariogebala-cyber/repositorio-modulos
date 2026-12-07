@@ -4972,6 +4972,7 @@ select.lb-input { appearance: none; padding-right: 38px; background: #fff url("d
 .lb-workflow { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 0; width:100%; }
 .lb-workflow-state { font-size:.85rem; font-weight:700; color:#25334a; margin-right:auto; }
 .lb-workflow [disabled] { opacity:.48; cursor:not-allowed; }
+.lb-workflow > [hidden] { display:none !important; }
 @media (max-width:650px) {
   .lb-workflow { gap:6px; }
   .lb-workflow-state { flex-basis:100%; }
