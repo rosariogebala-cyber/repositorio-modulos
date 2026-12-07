@@ -1883,13 +1883,32 @@
     var client = currentClient();
     var clientColor = client && normalizeHex(client.color_primario);
     var brand = colors.marca || "";
+    var secondColor = client && normalizeHex(client.color_secundario);
+    if (secondColor && (secondColor === clientColor || secondColor === "#e7f3ee" || contrastRatio(secondColor, "#ffffff") < 1.6)) secondColor = null;
+    renderBrandCombos(client, clientColor, secondColor);
+    var clientBox = document.querySelector("[data-brand-client]");
+    var more = document.querySelector("[data-brand-more]");
+    if (clientBox) {
+      var own = [[clientColor, "Principal"], [secondColor, "Secundario"]].filter(function (entry) { return entry[0]; });
+      clientBox.innerHTML = own.length ? own.map(function (entry) {
+        return '<button type="button" class="lb-brand-own" data-brand="' + entry[0] + '" aria-pressed="' + (brand === entry[0]) + '">' +
+          '<i style="background:' + entry[0] + '"></i><span><b>' + entry[1] + '</b> de ' + escapeHtml(client.nombre) + '</span></button>';
+      }).join("") : '<p class="lb-hint lb-hint-tight">' + (client ? "El cliente no tiene colores cargados. Elegí uno en «Otros colores» o cargalos en su ficha." : "Elegí un cliente para usar sus colores.") + "</p>";
+      clientBox.querySelectorAll("[data-brand]").forEach(function (button) {
+        button.onclick = function () { setBrandMood(button.getAttribute("data-brand"), null); };
+      });
+      if (more) {
+        if (!more.dataset.touched) more.open = !own.length;
+        more.querySelector("summary").onclick = function () { more.dataset.touched = "1"; };
+      }
+    }
     var swatches = document.querySelector("[data-brand-swatches]");
     if (swatches) {
-      var list = (clientColor ? [clientColor] : []).concat(BRAND_PRESETS.filter(function (c) { return c !== clientColor; }));
-      var custom = brand && list.indexOf(brand) < 0;
+      var list = BRAND_PRESETS.filter(function (c) { return c !== clientColor && c !== secondColor; });
+      var custom = brand && list.indexOf(brand) < 0 && brand !== clientColor && brand !== secondColor;
       swatches.innerHTML = list.map(function (color, i) {
-        var label = i === 0 && clientColor ? "Color del cliente" : "Color " + color;
-        return '<button type="button" class="lb-brand' + (i === 0 && clientColor ? " is-client" : "") + '" data-brand="' + color + '" aria-pressed="' + (brand === color) + '" title="' + label + '" aria-label="' + label + '" style="--c:' + color + '"></button>';
+        var label = "Color " + color;
+        return '<button type="button" class="lb-brand" data-brand="' + color + '" aria-pressed="' + (brand === color) + '" title="' + label + '" aria-label="' + label + '" style="--c:' + color + '"></button>';
       }).join("") +
         '<label class="lb-brand lb-brand-custom' + (custom ? " is-on" : "") + '" title="Elegir otro color" style="--c:' + (custom ? brand : "#ffffff") + '">' +
         '<i class="bi bi-eyedropper" aria-hidden="true"></i><input type="color" data-brand-custom value="' + (custom ? brand : (brand || "#1b5e42")) + '" aria-label="Elegir otro color de marca"></label>';
@@ -1917,6 +1936,8 @@
       moods.querySelectorAll("[data-mood]").forEach(function (button) {
         button.onclick = function () { setBrandMood(null, button.getAttribute("data-mood")); };
       });
+      var moodHint = document.querySelector("[data-mood-hint]");
+      if (moodHint) moodHint.textContent = AMBIENTES[colors.ambiente] ? AMBIENTES[colors.ambiente].name + ": " + AMBIENTES[colors.ambiente].hint.toLowerCase() + "." : "";
     }
     var fonts = document.querySelector("[data-fonts]");
     var select = document.querySelector("[data-lb-typography]");
@@ -1940,7 +1961,11 @@
     if (rhythms) {
       var currentRhythm = colors.ritmo || "";
       rhythms.innerHTML = Object.keys(RHYTHMS).map(function (key) {
-        return '<button type="button" class="lb-font lb-rhythm-btn" data-rhythm-key="' + key + '" aria-pressed="' + (currentRhythm === key) + '" title="' + RHYTHMS[key].hint + '"><span>' + RHYTHMS[key].name + '</span></button>';
+        var paint = effectiveColors();
+        var page = (AMBIENTES[paint.ambiente] || AMBIENTES.claro).bg;
+        var stripes = RHYTHMS[key].chips.map(function (kind) { return '<i style="background:' + (rhythmColor(kind, paint) || page) + '"></i>'; }).join("");
+        return '<button type="button" class="lb-font lb-rhythm-btn" data-rhythm-key="' + key + '" aria-pressed="' + (currentRhythm === key) + '" title="' + RHYTHMS[key].hint + '">' +
+          '<span class="lb-stripes" aria-hidden="true">' + stripes + '</span><span>' + RHYTHMS[key].name + '</span></button>';
       }).join("");
       rhythms.querySelectorAll("[data-rhythm-key]").forEach(function (button) {
         button.onclick = function () { setRhythm(button.getAttribute("data-rhythm-key"), null); };
@@ -1963,6 +1988,57 @@
       undoButton.hidden = !paletteUndo.length;
       undoButton.onclick = undoPalette;
     }
+  }
+
+  /* Combinaciones armadas con los colores del cliente: color + fondo de la página + fondos de las secciones. */
+  var BRAND_COMBOS = [
+    { name: "Clara", ambiente: "claro", ritmo: "parejo" },
+    { name: "Clara con bandas", ambiente: "claro", ritmo: "alternado" },
+    { name: "Con su color", ambiente: "claro", ritmo: "color" },
+    { name: "Cálida", ambiente: "calido", ritmo: "alternado" },
+    { name: "Intensa", ambiente: "marca", ritmo: "contraste" },
+    { name: "Oscura", ambiente: "oscuro", ritmo: "parejo" }
+  ];
+  function applyCombo(combo) {
+    var current = state.colores || {};
+    rememberPalette();
+    var next = deriveColors(combo.marca, combo.ambiente);
+    ["tipografia", "fuenteTitulos", "fuenteTextos", "corte"].forEach(function (key) { if (current[key]) next[key] = current[key]; });
+    state.colores = next;
+    moduleColorHistory = new WeakMap();
+    applyRhythm(combo.ritmo, next.corte || "", false);
+    paintLandingColors();
+    renderMode();
+    scheduleQa(600);
+  }
+  function renderBrandCombos(client, primary, secondary) {
+    var box = document.querySelector("[data-brand-combos]");
+    if (!box) return;
+    var current = state.colores || {};
+    var base = primary || current.marca || DEFAULT_COLORS.c1;
+    var combos = BRAND_COMBOS.map(function (c) { return Object.assign({ marca: base }, c); });
+    if (secondary) combos.splice(3, 0, { name: "Con el secundario", marca: secondary, ambiente: "claro", ritmo: "alternado" });
+    var hint = document.querySelector("[data-combo-hint]");
+    if (hint) hint.textContent = (primary ? "Armadas con el color de " + client.nombre + ". " : "Armadas con el color elegido. ") + "Tocá una para probarla; podés deshacer.";
+    box.innerHTML = "";
+    combos.forEach(function (combo) {
+      var colors = deriveColors(combo.marca, combo.ambiente);
+      var amb = AMBIENTES[combo.ambiente];
+      var active = current.marca === combo.marca && current.ambiente === combo.ambiente && (current.ritmo || "parejo") === combo.ritmo;
+      var bands = RHYTHMS[combo.ritmo].chips.slice(0, 3).map(function (kind) {
+        return '<span class="lb-combo-band" style="background:' + (rhythmColor(kind, colors) || amb.bg) + '"><i style="background:' + colors.iconos + '"></i><i style="background:' + colors.parrafos + '"></i></span>';
+      }).join("");
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "lb-combo" + (active ? " is-active" : "");
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+      var sage = (ambientStyle(colors).match(/--sage: (#[0-9a-f]{6})/) || [])[1];
+      button.innerHTML = '<span class="lb-combo-page" aria-hidden="true" style="background:' + amb.bg + '">' +
+        '<span class="lb-combo-hero" style="background:' + (combo.ambiente === "marca" && sage ? sage : amb.bg) + '"><b style="background:' + colors.titulos + '"></b><i style="background:' + colors.parrafos + '"></i><em style="background:' + colors.acento + '"></em></span>' +
+        bands + '</span><span class="lb-combo-name">' + combo.name + '</span>';
+      button.onclick = function () { applyCombo(combo); };
+      box.appendChild(button);
+    });
   }
 
   function applySuggestedStyle(style) {
