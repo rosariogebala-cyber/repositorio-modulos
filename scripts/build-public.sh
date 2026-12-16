@@ -31,7 +31,7 @@ test -s public/site_demo/css/main.css
 # al repositorio durante las visitas y no altera el panel ni sus datos.
 negocios_tmp="$commercial_tmp/negocios"
 mkdir -p "$negocios_tmp"
-curl -fsSL --retry 3 -o "$negocios_tmp/site.tar.gz" https://codeload.github.com/rosariogebala-cyber/lanzate/tar.gz/d86a51cd34578ec26ff97820a91f0a38a900f0db
+curl -fsSL --retry 3 -o "$negocios_tmp/site.tar.gz" https://codeload.github.com/rosariogebala-cyber/lanzate/tar.gz/83ba5e1ed7c0277762553e6fa5f248821fe5d466
 tar -xzf "$negocios_tmp/site.tar.gz" -C "$negocios_tmp" --strip-components=1
 mkdir -p public/negocios
 for file in "$negocios_tmp"/*.html "$negocios_tmp"/sitemap.xml; do
