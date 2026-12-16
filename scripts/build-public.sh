@@ -31,7 +31,7 @@ test -s public/site_demo/css/main.css
 # al repositorio durante las visitas y no altera el panel ni sus datos.
 negocios_tmp="$commercial_tmp/negocios"
 mkdir -p "$negocios_tmp"
-curl -fsSL --retry 3 -o "$negocios_tmp/site.tar.gz" https://codeload.github.com/rosariogebala-cyber/lanzate/tar.gz/0a4e7d44ea1848373214e1d3c2fe1ac54bfd7fdf
+curl -fsSL --retry 3 -o "$negocios_tmp/site.tar.gz" https://codeload.github.com/rosariogebala-cyber/lanzate/tar.gz/92abd8e6dd1f6cfb4edf8f9022326c1a5175e2c3
 tar -xzf "$negocios_tmp/site.tar.gz" -C "$negocios_tmp" --strip-components=1
 mkdir -p public/negocios
 for file in "$negocios_tmp"/*.html "$negocios_tmp"/sitemap.xml; do
@@ -43,6 +43,7 @@ done
 # Adaptar URLs canónicas, redes sociales y sitemap al nuevo dominio.
 find public/negocios -type f \( -name '*.html' -o -name '*.xml' \) -exec sed -i 's|https://rosariogebala-cyber.github.io/lanzate/|https://www.lanzate.com.ar/negocios/|g;s|<base href="/lanzate/">|<base href="/negocios/">|g' {} +
 test -s public/negocios/index.html
+test -s public/negocios/planes.html
 test -s public/negocios/js/main.js
 test -s public/negocios/css/main.css
 test -s public/negocios/rubros/barberias/index.html
@@ -50,7 +51,7 @@ test -s public/negocios/proyectos/portal-pilates/index.html
 grep -q 'www.lanzate.com.ar/negocios/' public/negocios/index.html
 
 # Invalidar caché de los scripts de medición al cambiar su versión.
-find public/negocios -type f -name '*.html' -exec sed -Ei 's#(js/(config|medicion)\.js)(\?v=[^"]*)?"#\1?v=20261207sprint"#g' {} +
+find public/negocios -type f -name '*.html' -exec sed -Ei 's#(js/(config|medicion)\.js)(\?v=[^"]*)?"#\1?v=20261216landing"#g' {} +
 
 
 # Studio is the public homepage. Keep its CSS/JS isolated from the platform.
@@ -102,4 +103,4 @@ Sitemap: https://www.lanzate.com.ar/negocios/sitemap.xml
 ROBOTS
 
 # Renovar también CSS y JS de la interfaz tras las correcciones.
-find public/negocios -type f -name '*.html' -exec sed -Ei 's#((css/main\.css|js/main\.js))(\?v=[^"]*)?"#\1?v=20261207sprint"#g' {} +
+find public/negocios -type f -name '*.html' -exec sed -Ei 's#((css/main\.css|js/main\.js))(\?v=[^"]*)?"#\1?v=20261216landing"#g' {} +
