@@ -5,16 +5,16 @@
 
   /* Navegación operativa: cliente primero, después constructor, sin duplicar enlaces. */
   (function arrangeNavigation() {
-    var nav = document.querySelector(".lib-header nav");
+    var nav = document.querySelector(".lib-header nav, header.header .topnav");
     if (!nav) return;
     var route = location.pathname;
     var entries = [
-      ["Inicio", "inicio.html", /\/inicio\.html$/],
-      ["Briefs recibidos", "briefs.html", /\/briefs\.html$/],
-      ["Clientes", "clientes.html", /\/(?:clientes|cliente)\.html$/],
-      ["Landings", "landings.html", /\/(?:landings|constructor)\.html$/],
-      ["Estadísticas", "estadisticas.html", /\/estadisticas\.html$/],
-      ["Configuración", "configuracion.html", /\/(?:configuracion|reglas)\.html$/]
+      ["Inicio", "/maquetas/inicio.html", /\/inicio\.html$/],
+      ["Briefs recibidos", "/maquetas/briefs.html", /\/briefs\.html$/],
+      ["Clientes", "/maquetas/clientes.html", /\/(?:clientes|cliente)\.html$/],
+      ["Landings", "/maquetas/landings.html", /\/(?:landings|constructor)\.html$/],
+      ["Estadísticas", "/maquetas/estadisticas.html", /\/estadisticas\.html$/],
+      ["Configuración", "/maquetas/configuracion.html", /\/(?:configuracion|reglas)\.html$|\/biblioteca\.html$|\/maquetas\/index\.html$|^(?:\/|\/index\.html)$/]
     ];
     nav.replaceChildren();
     entries.forEach(function (entry) {
@@ -37,16 +37,45 @@
   }
 
   var panelPage = /\/(?:inicio|briefs|estadisticas|configuracion|constructor|landings|clientes|cliente|reglas)\.html$/.test(location.pathname);
+  var catalogPage = /\/biblioteca\.html$|\/maquetas\/index\.html$/.test(location.pathname)
+    || ((location.pathname === "/" || /\/index\.html$/.test(location.pathname)) && !!document.querySelector("header.header .topnav"));
   var SESSION = { ok: true, requiere: false, online: false };
+
+  (function arrangeConfigViews() {
+    var route = location.pathname;
+    var inConfig = /\/(?:configuracion|reglas)\.html$/.test(route) || catalogPage;
+    if (!inConfig || document.querySelector("[data-config-views]")) return;
+    var header = document.querySelector(".lib-header, header.header");
+    if (!header) return;
+    var views = document.createElement("nav");
+    views.className = "lz-views lz-config-views";
+    views.setAttribute("data-config-views", "");
+    views.setAttribute("aria-label", "Secciones de configuración");
+    [
+      ["Resumen", "/maquetas/configuracion.html", /\/configuracion\.html$/],
+      ["Reglas", "/maquetas/reglas.html", /\/reglas\.html$/],
+      ["Biblioteca", "/biblioteca.html", /\/biblioteca\.html$/],
+      ["Maquetas", "/maquetas/index.html", /\/maquetas\/index\.html$/],
+      ["Crear landing", "/maquetas/constructor.html", /\/constructor\.html$/],
+      ["Formulario público", "/funnel", null]
+    ].forEach(function (entry) {
+      var anchor = document.createElement("a");
+      anchor.href = entry[1];
+      anchor.textContent = entry[0];
+      if (entry[2] && entry[2].test(route)) anchor.setAttribute("aria-current", "page");
+      views.appendChild(anchor);
+    });
+    header.insertAdjacentElement("afterend", views);
+  })();
 
   /* Clave del equipo: si no hay sesión, al login */
   function toLogin() {
     if (/login\.html$/.test(location.pathname)) return;
     location.href = "/maquetas/login.html?volver=" + encodeURIComponent(location.pathname + location.search);
   }
-  if (panelPage) {
+  if (panelPage || catalogPage) {
     fetch("/api/sesion", { cache: "no-store", credentials: "same-origin" }).then(function (r) { return r.json(); })
-      .then(function (s) { SESSION = s; if (!s.ok) toLogin(); else { addLogout(); showWarnings(s.avisos || []); } })
+      .then(function (s) { SESSION = s; if (!s.ok && panelPage) toLogin(); else if (s.ok) { addLogout(); showWarnings(s.avisos || []); } })
       .catch(function () { /* sin servidor: el aviso lo da cada pedido */ });
   }
 
@@ -471,6 +500,72 @@
     return form.open(client, focusBrand);
   }
 
+  function chooseLandingTarget(lp) {
+    return Promise.all([
+      api("GET", "/api/clientes"),
+      api("GET", "/api/studio/briefs?offset=0&limit=50").catch(function () { return { briefs: [] }; })
+    ]).then(function (res) {
+      var clients = res[0] || [];
+      var briefs = (res[1] && res[1].briefs) || [];
+      return new Promise(function (resolve) {
+        var dialog = document.createElement("dialog");
+        dialog.className = "lb-dialog pf-form-dialog";
+        dialog.setAttribute("aria-labelledby", "lzDupTitle");
+        var clientOpts = clients.map(function (c) {
+          return '<option value="c:' + c.id + '">' + esc(c.nombre) + " · " + (c.tipo_cliente === "demo" ? "Demo" : "Real") + "</option>";
+        }).join("");
+        var briefOpts = briefs.filter(function (b) { return b.status !== "archivado"; }).map(function (b) {
+          return '<option value="b:' + esc(b.id) + '">' + esc((b.payload && b.payload.business) || "Brief") + "</option>";
+        }).join("");
+        dialog.innerHTML = '<form class="pf-form"><h2 id="lzDupTitle">Usar «' + esc(lp.nombre) + '» en otro lado</h2>' +
+          '<p class="pf-help">Se crea una copia para el cliente o el brief que elijas. El original no se mueve.</p>' +
+          '<label class="pf-field is-wide"><span>Cliente</span><select class="lb-input" name="destino"><option value="">Elegí un cliente</option>' + clientOpts + "</select></label>" +
+          (briefOpts ? '<label class="pf-field is-wide"><span>O un brief</span><select class="lb-input" name="brief"><option value="">Ninguno</option>' + briefOpts + "</select></label>" : "") +
+          '<p class="lb-msg" data-dup-msg role="status"></p>' +
+          '<div class="pf-form-foot"><span class="pf-form-actions">' +
+          '<button class="btn-nx-outline btn-sm" type="button" data-dup-close>Cancelar</button>' +
+          '<button class="btn-nx btn-sm" type="submit">Duplicar</button></span></div></form>';
+        document.body.appendChild(dialog);
+        var form = dialog.querySelector("form");
+        var dest = form.elements.destino;
+        var brief = form.elements.brief;
+        if (lp.cliente_id) dest.value = "c:" + lp.cliente_id;
+        var settled = false;
+        function finish(value) {
+          if (settled) return;
+          settled = true;
+          if (dialog.open) dialog.close();
+          dialog.remove();
+          resolve(value);
+        }
+        dialog.addEventListener("close", function () { finish(null); });
+        dialog.querySelector("[data-dup-close]").addEventListener("click", function () { finish(null); });
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var briefId = brief && brief.value.indexOf("b:") === 0 ? brief.value.slice(2) : "";
+          var clientId = dest.value.indexOf("c:") === 0 ? Number(dest.value.slice(2)) : 0;
+          if (!briefId && !clientId) {
+            form.querySelector("[data-dup-msg]").textContent = "Elegí un cliente o un brief.";
+            return;
+          }
+          var ready = briefId
+            ? api("POST", "/api/clientes/brief", { id: briefId }).then(function (client) { return client.id; })
+            : Promise.resolve(clientId);
+          ready.then(function (id) {
+            finish({ cliente_id: id });
+          }).catch(function (err) {
+            form.querySelector("[data-dup-msg]").textContent = err.message;
+          });
+        });
+        dialog.showModal();
+      });
+    });
+  }
+
+  function catalogDemo(lp) {
+    return lp && (lp.origen === "propuesta" || lp.origen === "demo");
+  }
+
   /* Fila de landing con acciones */
   function landingRow(lp, opts) {
     opts = opts || {};
@@ -494,6 +589,8 @@
     }
     if (opts.demoMode) meta.push("Orden: " + (lp.ejemplo_orden == null ? 9999 : lp.ejemplo_orden));
     if (lp.ejemplo) meta.push('<span class="lb-badge" title="Se muestra en Proyectos del sitio de venta">Ejemplo en el sitio</span>');
+    if (lp.origen === "propuesta") meta.push("Demo por link directo");
+    if (lp.origen === "demo") meta.push("Demo comercial");
     var icon = function (tag, attrs, ico, label, extra) {
       return "<" + tag + ' class="lb-act lb-act-icon' + (extra || "") + '" ' + attrs + ' title="' + label + '" aria-label="' + label + " " + esc(lp.nombre) + '">' +
         '<i class="bi ' + ico + '" aria-hidden="true"></i></' + tag + ">";
@@ -505,21 +602,21 @@
       (lp.preview ? '<img src="' + esc(lp.preview) + '" alt="Vista previa de ' + esc(lp.nombre) + '" loading="lazy">' : "") +
       '<i class="bi bi-window" aria-hidden="true"></i>' + (lp.disponible ? '</a>' : '</span>') +
       '<span class="lb-saved-text"><strong>' + esc(lp.nombre) + "</strong>" +
-      (opts.showClient ? '<small class="lb-saved-client"><a href="cliente.html?id=' + lp.cliente_id + '">' + esc(lp.cliente) + "</a></small>" : "") +
+      (opts.showClient ? '<small class="lb-saved-client">' + (lp.cliente_id ? '<a href="cliente.html?id=' + lp.cliente_id + '">' + esc(lp.cliente) + "</a>" : esc(lp.cliente || "Demo")) + "</small>" : "") +
       "<small>" + meta.join(" · ") + "</small>" +
       (lp.disponible ? "" : '<small><b class="pf-missing">Sin publicar</b></small>') + planWarn + "</span>" +
       '<span class="lb-saved-actions">' +
       (lp.disponible ? icon("a", 'href="' + esc(lp.url) + '" target="_blank" rel="noopener"', "bi-box-arrow-up-right", "Abrir") : "") +
-      (opts.onEdit
+      (catalogDemo(lp) ? "" : (opts.onEdit
         ? icon("button", 'type="button" data-act="edit"', "bi-pencil", "Editar")
-        : icon("a", 'href="constructor.html?landing=' + lp.id + '"', "bi-pencil", "Editar")) +
-      icon("button", 'type="button" data-act="example" aria-pressed="' + (lp.ejemplo ? "true" : "false") + '"', lp.ejemplo ? "bi-star-fill" : "bi-star", lp.ejemplo ? "Sacar de los ejemplos del sitio" : "Mostrar como ejemplo en el sitio") +
-      (opts.demoMode ? icon("button", 'type="button" data-act="order"', "bi-sort-numeric-down", "Cambiar orden de galería") : "") +
-      icon("button", 'type="button" data-act="editor"', "bi-chat-square-text", "Copiar link de pedido de cambios (portal del cliente)") +
-      (lp.medicion && lp.medicion.incluida ? icon("button", 'type="button" data-act="tracking"', "bi-graph-up", "Configurar medición avanzada") : "") +
-      icon("button", 'type="button" data-act="versions"', "bi-clock-history", "Versiones anteriores") +
-      icon("button", 'type="button" data-act="duplicate"', "bi-copy", "Duplicar") +
-      icon("button", 'type="button" data-act="delete"', "bi-trash3", "Eliminar", " is-danger") +
+        : icon("a", 'href="constructor.html?landing=' + lp.id + '"', "bi-pencil", "Editar"))) +
+      (catalogDemo(lp) ? "" : icon("button", 'type="button" data-act="example" aria-pressed="' + (lp.ejemplo ? "true" : "false") + '"', lp.ejemplo ? "bi-star-fill" : "bi-star", lp.ejemplo ? "Sacar de los ejemplos del sitio" : "Mostrar como ejemplo en el sitio")) +
+      (opts.demoMode && !catalogDemo(lp) ? icon("button", 'type="button" data-act="order"', "bi-sort-numeric-down", "Cambiar orden de galería") : "") +
+      (catalogDemo(lp) ? "" : icon("button", 'type="button" data-act="editor"', "bi-chat-square-text", "Copiar link de pedido de cambios (portal del cliente)")) +
+      (!catalogDemo(lp) && lp.medicion && lp.medicion.incluida ? icon("button", 'type="button" data-act="tracking"', "bi-graph-up", "Configurar medición avanzada") : "") +
+      (catalogDemo(lp) ? "" : icon("button", 'type="button" data-act="versions"', "bi-clock-history", "Versiones anteriores")) +
+      icon("button", 'type="button" data-act="duplicate"', "bi-copy", "Duplicar para otro cliente") +
+      (catalogDemo(lp) ? "" : icon("button", 'type="button" data-act="delete"', "bi-trash3", "Eliminar", " is-danger")) +
       "</span>";
     var thumb = li.querySelector(".lb-saved-thumb img");
     if (thumb) {
@@ -559,13 +656,19 @@
       if (act === "tracking") showTracking(lp, report, opts.onChange);
       if (act === "versions") showVersions(lp, report);
       if (act === "duplicate") {
-        btn.disabled = true;
-        api("POST", "/api/landings/" + lp.id + "/duplicate")
-          .then(function (copy) {
-            report("Se creó «" + copy.nombre + "».", "ok");
+        chooseLandingTarget(lp).then(function (target) {
+          if (!target) return;
+          btn.disabled = true;
+          var req = lp.origen === "propuesta"
+            ? api("POST", "/api/propuestas/usar", { archivo: lp.archivo, cliente_id: target.cliente_id, nombre: lp.nombre })
+            : lp.origen === "demo"
+              ? api("POST", "/api/demos/usar", { archivo: lp.archivo, cliente_id: target.cliente_id, nombre: lp.nombre })
+              : api("POST", "/api/landings/" + lp.id + "/duplicate", { cliente_id: target.cliente_id });
+          return req.then(function (copy) {
+            report("«" + copy.nombre + "» quedó en " + (copy.cliente || "el cliente elegido") + ".", "ok");
             if (opts.onChange) opts.onChange();
-          })
-          .catch(function (err) { btn.disabled = false; report(err.message, "warn"); });
+          }).catch(function (err) { btn.disabled = false; report(err.message, "warn"); });
+        });
       }
       var question = "¿Eliminar «" + lp.nombre + "»? Deja de estar online cuando publiques.";
       if (act === "delete" && confirm(question)) {
@@ -1274,7 +1377,7 @@
       var q = normalize(search.value.trim());
       var cid = select.value;
       var shown = landings.filter(function (lp) {
-        return (!demoMode || demoIds.has(lp.cliente_id)) && (!cid || String(lp.cliente_id) === cid) && (!q || normalize(lp.nombre + " " + lp.cliente).indexOf(q) !== -1);
+        return (!demoMode || demoIds.has(lp.cliente_id) || catalogDemo(lp)) && (!cid || String(lp.cliente_id) === cid) && (!q || normalize(lp.nombre + " " + lp.cliente).indexOf(q) !== -1);
       });
       if (demoMode) shown.sort(function (a, b) { return (a.ejemplo_orden == null ? 9999 : a.ejemplo_orden) - (b.ejemplo_orden == null ? 9999 : b.ejemplo_orden) || a.id - b.id; });
       list.innerHTML = "";
@@ -1303,7 +1406,7 @@
           return '<option value="' + c.id + '">' + esc(c.nombre) + " (" + c.landings + ")</option>";
         }).join("");
         select.value = res[0].some(function (c) { return String(c.id) === current; }) ? current : "";
-        landings = demoMode ? res[1].filter(function (lp) { return demoIds.has(lp.cliente_id); }) : res[1];
+        landings = demoMode ? res[1].filter(function (lp) { return demoIds.has(lp.cliente_id) || catalogDemo(lp); }) : res[1];
         render();
       }).catch(function (err) { say(msg, err.message, "warn"); });
     }
@@ -1441,7 +1544,7 @@
   if (/\/(?:landings|configuracion)\.html$/.test(location.pathname)) addPublish();
 
   function addLogout() {
-    var nav = document.querySelector(".lib-header nav");
+    var nav = document.querySelector(".lib-header nav, header.header .topnav");
     if (!nav || !SESSION.requiere || nav.querySelector("[data-pf-logout]")) return;
     var btn = document.createElement("button");
     btn.type = "button";

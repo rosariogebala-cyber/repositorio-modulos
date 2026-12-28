@@ -3,6 +3,8 @@
 .lib-header nav a{font-weight:600}
 .lib-header nav a.is-current{color:#4128d1}
 .lz-views,.lz-actions,.lz-tables{margin:24px 0;display:flex;flex-wrap:wrap;gap:8px}
+.lz-config-views{margin:0;padding:14px max(4.2vw,24px);background:#fff;border-bottom:1px solid #eceaf6}
+.lz-config-views a{white-space:nowrap}
 .lz-views a{color:#343754;background:#fff;border:1px solid #dadbec;border-radius:24px;font:600 .88rem/1.4 Inter,sans-serif;padding:12px 18px;text-decoration:none}
 .lz-views a:hover,.lz-actions a:hover{border-color:#4128d1;color:#4128d1}
 .lz-views a[aria-current]{color:white;background:#4128d1;border-color:#4128d1}

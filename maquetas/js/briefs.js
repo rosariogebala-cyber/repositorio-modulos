@@ -173,6 +173,31 @@ function handoff(r){
     designRequest(p)
   ].join("\n");
 }
+async function pickLandingForBrief(r){
+  try{
+    const [clients, landings]=await Promise.all([
+      fetch("/api/clientes",{cache:"no-store"}).then(x=>x.json()),
+      fetch("/api/landings",{cache:"no-store"}).then(x=>x.json())
+    ]);
+    if(!Array.isArray(landings)||!landings.length)throw Error("empty");
+    const names=landings.map((lp,i)=>(i+1)+". "+lp.nombre+" · "+(lp.cliente||"Demo")).join("\n");
+    const raw=window.prompt("Elegí el número de la landing o demo para usar en este brief:\n"+names,"1");
+    if(raw===null)return;
+    const lp=landings[Number(raw)-1];
+    if(!lp)throw Error("pick");
+    const client=await fetch("/api/clientes/brief",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:r.id})}).then(async x=>{const data=await x.json();if(!x.ok)throw Error(data.error||"cliente");return data;});
+    const copy=lp.origen==="propuesta"
+      ? await fetch("/api/propuestas/usar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({archivo:lp.archivo,cliente_id:client.id,nombre:lp.nombre})}).then(async x=>{const data=await x.json();if(!x.ok)throw Error(data.error||"copy");return data;})
+      : lp.origen==="demo"
+        ? await fetch("/api/demos/usar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({archivo:lp.archivo,cliente_id:client.id,nombre:lp.nombre})}).then(async x=>{const data=await x.json();if(!x.ok)throw Error(data.error||"copy");return data;})
+        : await fetch("/api/landings/"+lp.id+"/duplicate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cliente_id:client.id})}).then(async x=>{const data=await x.json();if(!x.ok)throw Error(data.error||"copy");return data;});
+    r.cliente_id=client.id;
+    window.alert("«"+copy.nombre+"» quedó lista para "+client.nombre+".");
+    renderDetail();
+  }catch(err){
+    window.alert(err.message==="empty"?"Todavía no hay landings para usar.":err.message==="pick"?"Elegí un número de la lista.":"No se pudo usar esa landing. Reintentá.");
+  }
+}
 function downloadBrief(r){
   const file=new Blob([handoff(r)],{type:"text/plain;charset=utf-8"});const link=document.createElement("a");
   link.href=URL.createObjectURL(file);link.download="brief-"+(r.payload.business||"negocio").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,70)+".txt";
@@ -212,10 +237,23 @@ function renderDetail(){
     if(url.value.trim()&&!/^https:\/\//i.test(url.value.trim()))throw Error("link");
     const changes={id:r.id,expected_updated_at:r.updated_at,status:status.value,internal_notes:notes.value,demo_url:url.value.trim()};
     let updated;
-    updated=(await api("PUT",changes)).brief;
-    rows=rows.map(x=>x.id===updated.id?updated:x);render();$("#detail .crm-notice").textContent="Cambios guardados.";
+    const saved=await api("PUT",changes);
+    updated=saved.brief;
+    rows=rows.map(x=>x.id===updated.id?updated:x);render();
+    const notice=$("#detail .crm-notice");
+    if(saved.aviso)notice.textContent=saved.aviso;
+    else if(saved.cliente)notice.textContent="Cambios guardados. "+saved.cliente.nombre+" ya está en Clientes.";
+    else notice.textContent="Cambios guardados.";
   }catch(err){message.textContent=err.message==="link"?"Ingresá una URL HTTPS válida.":err.message==="conflict"?"Otro usuario cambió la ficha. Actualizá la lista antes de editar.":"No se pudo guardar. Reintentá.";save.disabled=false;}});
   d.append(form);
+  if(r.cliente_id||r.status==="cliente"){
+    const link=el("p","");
+    const a=el("a","",r.cliente_id?"Abrir ficha en Clientes":"Ver en Clientes");
+    a.href=r.cliente_id?"cliente.html?id="+r.cliente_id:"clientes.html";
+    link.append(a);d.append(link);
+  }
+  const use=btn("Usar una landing o demo","btn btn-ghost",()=>pickLandingForBrief(r));
+  d.append(use);
   d.append(el("h2","","Historial"));const history=el("ul","crm-history");for(const entry of [...(r.history||[])].reverse()){const li=el("li","");li.append(el("strong","",labels[entry.status]||entry.status),el("span","",date(entry.at)));history.append(li);}d.append(history);
 }
 populateSelect($("#status-filter"),true);

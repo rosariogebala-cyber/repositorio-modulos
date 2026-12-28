@@ -2923,7 +2923,9 @@ select.lb-input { appearance: none; padding-right: 38px; background: #fff url("d
 .pf-main { max-width: 1180px; margin: 0 auto; padding: 32px max(2.4vw, 16px) 64px; }
 .pf-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 22px; }
 .pf-title { margin: 0; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: clamp(30px, 4vw, 42px); letter-spacing: -0.02em; color: #0f1332; text-wrap: balance; }
-.pf-sub { margin: 4px 0 0; font-size: 15px; color: #5b6186; }
+.pf-sub { margin: 4px 0 0; font-size: 15px; color: #5b6186; text-wrap: pretty; }
+.pf-page :is(h1, h2, h3, h4, summary) { text-wrap: balance; }
+.pf-page :is(p, li, blockquote, figcaption) { text-wrap: pretty; }
 .pf-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
 .pf-filters .lb-search { flex: 1 1 280px; max-width: 460px; margin: 0; }
 .pf-filters .lb-search input { padding-top: 11px; padding-bottom: 11px; background: #fff; }
