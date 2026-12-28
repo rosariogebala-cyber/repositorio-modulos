@@ -8,7 +8,7 @@ cp -R 404.html css js assets maquetas portal Proyectos public/
 cp index.html public/biblioteca.html
 mkdir -p public/data
 cp data/modules.js data/modules.json public/data/
-for page in constructor landings clientes cliente reglas; do
+for page in inicio briefs estadisticas configuracion gestion-clientes constructor landings clientes cliente reglas; do
   rm -f "public/maquetas/$page.html"
 done
 

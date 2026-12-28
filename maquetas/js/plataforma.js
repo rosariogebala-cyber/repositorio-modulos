@@ -9,13 +9,12 @@
     if (!nav) return;
     var route = location.pathname;
     var entries = [
-      ["Resumen", "gestion-clientes.html", /\/gestion-clientes\.html$/],
+      ["Inicio", "inicio.html", /\/inicio\.html$/],
+      ["Briefs recibidos", "briefs.html", /\/briefs\.html$/],
       ["Clientes", "clientes.html", /\/(?:clientes|cliente)\.html$/],
-      ["Crear landing", "constructor.html", /\/constructor\.html$/],
-      ["Landings", "landings.html", /\/landings\.html$/],
-      ["Biblioteca", "../index.html", /\/index\.html$/],
-      ["Maquetas", "index.html", /\/maquetas\/index\.html$/],
-      ["Reglas", "reglas.html", /\/reglas\.html$/]
+      ["Landings", "landings.html", /\/(?:landings|constructor)\.html$/],
+      ["Estadísticas", "estadisticas.html", /\/estadisticas\.html$/],
+      ["Configuración", "configuracion.html", /\/(?:configuracion|reglas)\.html$/]
     ];
     nav.replaceChildren();
     entries.forEach(function (entry) {
@@ -37,7 +36,7 @@
     nav.scrollLeft = left - (nav.clientWidth - currentNav.offsetWidth) / 2;
   }
 
-  var panelPage = /\/(?:constructor|landings|clientes|cliente|gestion-clientes|reglas)\.html$/.test(location.pathname);
+  var panelPage = /\/(?:inicio|briefs|estadisticas|configuracion|constructor|landings|clientes|cliente|reglas)\.html$/.test(location.pathname);
   var SESSION = { ok: true, requiere: false, online: false };
 
   /* Clave del equipo: si no hay sesión, al login */
@@ -643,7 +642,9 @@
     var msg = document.querySelector("[data-pf-msg]");
     var search = document.querySelector("[data-pf-search]");
     var filter = document.querySelector("[data-pf-filter]");
-    var typeFilter = document.querySelector("[data-pf-type]");
+    var typeFilter = new URLSearchParams(location.search).get("vista");
+    if (typeFilter === "cobros" || typeFilter === "alertas") return;
+    typeFilter = ({reales:"real", demos:"demo"})[typeFilter] || "";
     var count = document.querySelector("[data-pf-count]");
     var clients = [];
     var estado = "";
@@ -652,7 +653,7 @@
       var q = normalize(search.value.trim());
       var list = clients.filter(function (c) {
         return (!estado || c.estado === estado) &&
-          (!typeFilter.value || c.tipo_cliente === typeFilter.value) &&
+          (!typeFilter || (c.tipo_cliente || "real") === typeFilter) &&
           (!q || normalize([c.nombre, c.rubro, c.contacto, c.email].join(" ")).indexOf(q) !== -1);
       });
       grid.innerHTML = "";
@@ -681,7 +682,8 @@
       });
       empty.hidden = list.length > 0;
       empty.textContent = clients.length ? "No hay clientes que coincidan con la búsqueda." : "Todavía no diste de alta ningún cliente. Empezá con «Nuevo cliente».";
-      count.textContent = plural(clients.length, "cliente", "clientes");
+      count.textContent = list.length === clients.length ? plural(clients.length, "cliente", "clientes") :
+        list.length + " de " + plural(clients.length, "cliente", "clientes");
     }
 
     function load() {
@@ -700,7 +702,7 @@
       });
     });
     search.addEventListener("input", render);
-    typeFilter.addEventListener("change", render);
+
     filter.addEventListener("click", function (e) {
       var b = e.target.closest("[data-value]");
       if (!b) return;
@@ -1436,7 +1438,7 @@
     });
     nav.appendChild(btn);
   }
-  if (document.body.classList.contains("lib-page")) addPublish();
+  if (/\/(?:landings|configuracion)\.html$/.test(location.pathname)) addPublish();
 
   function addLogout() {
     var nav = document.querySelector(".lib-header nav");

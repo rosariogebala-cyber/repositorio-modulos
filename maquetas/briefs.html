@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Briefs recibidos · Lanzate</title>
+  <link rel="icon" href="../assets/favicon-lanzate.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@300;400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
+  <link href="css/lanzate.css?v=marca-2" rel="stylesheet">
+  <link href="css/panel.css?v=1" rel="stylesheet">
+
+<link href="css/briefs.css?v=1" rel="stylesheet"></head>
+<body class="lib-page pf-page" data-page="briefs">
+  <a class="lib-skip-link" href="#contenido-principal">Saltar al contenido</a>
+  <header class="lib-header">
+    <a class="lib-brand" href="inicio.html"><span class="lib-brand-mark" aria-hidden="true"><i class="bi bi-rocket-takeoff-fill"></i></span>Lanzate</a>
+    <nav aria-label="Navegación principal"><a href="inicio.html">Inicio</a><a href="clientes.html">Clientes</a><a href="landings.html">Landings</a></nav>
+  </header>
+
+  <main class="pf-main" id="contenido-principal" tabindex="-1">
+<section id="crm" class="crm">
+<div class="crm-title"><div><h1>Briefs recibidos</h1><p>Los confirmados son briefs aceptados. Para dar de alta una ficha, entrá en Clientes.</p></div><a class="btn btn-primary" href="https://lanzate-studio-panel.vercel.app/crea-tu-web/">Ver funnel <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+<p id="loading" role="status">Cargando solicitudes…</p>
+<div class="crm-metrics"><div><span>Briefs cargados</span><strong id="total">0</strong></div><div><span>Nuevos</span><strong id="fresh">0</strong></div><div><span>En producción</span><strong id="working">0</strong></div><div><span>Confirmados</span><strong id="customers">0</strong></div></div>
+<div class="crm-workspace"><section class="crm-list" aria-label="Lista de briefs"><div class="crm-list-header"><h2>Solicitudes</h2><button class="text-button" id="refresh" type="button">Actualizar</button></div><div class="crm-filters"><label class="visually-hidden" for="search">Buscar negocio</label><input id="search" type="search" placeholder="Buscar negocio…"><label class="visually-hidden" for="status-filter">Filtrar estado</label><select id="status-filter"><option value="">Todos los estados</option></select></div><div id="lead-list"></div><button class="btn btn-ghost btn-block" id="more" hidden>Cargar más</button><p id="list-error" role="alert" class="crm-error"></p></section><section class="crm-detail" id="detail" aria-label="Ficha del brief"></section></div>
+</section>
+
+  </main>
+  <script src="js/plataforma.js?v=unificado-1"></script>
+<script src="js/briefs.js?v=1"></script>
+</body>
+</html>

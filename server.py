@@ -20,6 +20,7 @@ import datetime
 import draft_workflow
 import brand_manual
 import client_management
+import studio_panel
 import secrets
 import hashlib
 import hmac
@@ -134,7 +135,7 @@ PANEL_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.
              "media-src 'self' data: blob: https:; frame-src 'self' https://www.google.com https://maps.google.com "
              "https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self'; "
              "worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
-PANEL_PAGES = {"/maquetas/%s.html" % name for name in ("constructor", "landings", "clientes", "cliente", "gestion-clientes", "reglas")}
+PANEL_PAGES = {"/maquetas/%s.html" % name for name in ("constructor", "landings", "clientes", "cliente", "gestion-clientes", "reglas", "inicio", "briefs", "estadisticas", "configuracion")}
 COOKIE = "lz_sesion"
 SESSION_DAYS = 7
 
@@ -4053,6 +4054,16 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_body(403, "Abrí el panel desde http://127.0.0.1".encode("utf-8"), "text/plain; charset=utf-8")
             return True
         path, query = self.route_path()
+        if path in studio_panel.ROUTES:
+            studio_panel.dispatch(self, method, path, query, valid_session(self.cookie(COOKIE)))
+            return True
+        if path == "/maquetas/gestion-clientes.html" and method in ("GET", "HEAD"):
+            self.send_response(302)
+            self.send_header("Location", "/maquetas/clientes.html")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return True
         if method in ("GET", "HEAD") and self.serve_page(path):
             return True
         for pattern, name in ROUTES:

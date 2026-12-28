@@ -32,8 +32,8 @@
     (function () {
       var form = document.querySelector("[data-lz-login]");
       var msg = document.querySelector("[data-lz-msg]");
-      var volver = new URLSearchParams(location.search).get("volver") || "clientes.html";
-      if (!/^(?:\/maquetas\/)?(?:constructor|landings|clientes|cliente|reglas)\.html(?:\?|$)/.test(volver)) volver = "clientes.html";
+      var volver = new URLSearchParams(location.search).get("volver") || "inicio.html";
+      if (!/^(?:\/maquetas\/)?(?:inicio|briefs|estadisticas|configuracion|gestion-clientes|constructor|landings|clientes|cliente|reglas)\.html(?:\?|$)/.test(volver)) volver = "inicio.html";
       fetch("/api/sesion", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (s) {
         if (s.ok) location.replace(volver);
       }).catch(function () {});

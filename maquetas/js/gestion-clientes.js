@@ -167,7 +167,7 @@
       status.classList.remove("gc-danger");
       var summary = data.resumen;
       kpis.replaceChildren();
-      [["Clientes",summary.total],["Activos",summary.activos],["Alertas urgentes",(data.alertas_resumen || {}).urgentes || 0],
+      [["Clientes reales",summary.total],["Reales activos",summary.activos],["Alertas urgentes",(data.alertas_resumen || {}).urgentes || 0],
        ["Landings publicadas",summary.landings_publicadas],
        ["Cambios pendientes",summary.solicitudes_pendientes],
        ["Clientes con pagos pendientes",summary.clientes_con_pagos_pendientes],
@@ -383,6 +383,22 @@
     });
     load();
   }
-  if (document.body.getAttribute("data-page")==="gestion-clientes") dashboard();
+  if (document.body.getAttribute("data-page") === "clientes") {
+    var choice = new URLSearchParams(location.search).get("vista");
+    var views = Array.from(document.querySelectorAll("[data-view]"));
+    var active = views.find(function (item) { return item.dataset.view === choice; }) || views[0];
+    active.setAttribute("aria-current", "page");
+    var commercial = choice === "cobros" || choice === "alertas";
+    document.querySelector("[data-directory]").hidden = commercial;
+    document.querySelector("[data-commercial]").hidden = !commercial;
+    document.querySelector("[data-pf-count]").hidden = commercial;
+    document.querySelector("[data-pf-new-client]").hidden = commercial;
+    if (commercial) {
+      document.querySelector(".gc-alert-panel").hidden = choice !== "alertas";
+      document.querySelector("[aria-labelledby=gcClientsTitle]").hidden = choice !== "cobros";
+      document.querySelector("[data-gc-status]").hidden = choice !== "cobros";
+      dashboard();
+    }
+  }
   if (document.body.getAttribute("data-page")==="cliente") profile();
 })();

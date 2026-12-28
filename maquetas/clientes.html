@@ -12,43 +12,41 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
   <link href="css/lanzate.css?v=marca-2" rel="stylesheet">
+  <link href="css/panel.css?v=1" rel="stylesheet">
+  <link href="css/gestion-clientes.css?v=360-1" rel="stylesheet">
 </head>
 <body class="lib-page pf-page" data-page="clientes">
   <a class="lib-skip-link" href="#contenido-principal">Saltar al contenido</a>
   <header class="lib-header">
-    <a class="lib-brand" href="../index.html"><span class="lib-brand-mark" aria-hidden="true"><i class="bi bi-rocket-takeoff-fill"></i></span>Lanzate</a>
-    <nav aria-label="Navegación principal">
-      <a href="../index.html">Biblioteca<span class="lib-nav-long"> de módulos</span></a>
-      <a href="index.html">Maquetas</a>
-      <a href="constructor.html">Crear landing</a>
-      <a href="landings.html">Landings</a>
-      <a class="is-current" href="clientes.html">Clientes</a>
-      <a href="reglas.html">Reglas</a>
-    </nav>
+    <a class="lib-brand" href="inicio.html"><span class="lib-brand-mark" aria-hidden="true"><i class="bi bi-rocket-takeoff-fill"></i></span>Lanzate</a>
+    <nav aria-label="Navegación principal"><a href="inicio.html">Inicio</a><a href="clientes.html">Clientes</a><a href="landings.html">Landings</a></nav>
   </header>
 
   <main class="pf-main" id="contenido-principal" tabindex="-1">
     <div class="pf-head">
       <div>
-        <p class="lb-kicker">Plataforma · <span data-pf-count>0 clientes</span></p>
+        <p class="lb-kicker"><span data-pf-count role="status">Cargando…</span></p>
         <h1 class="pf-title">Clientes</h1>
-        <p class="pf-sub">Dá de alta a cada cliente, cargá su manual de marca y después creale sus landings.</p>
+        <p class="pf-sub">Consultá las fichas, los pagos y los pedidos de cambios.</p>
       </div>
       <button class="btn-nx" type="button" data-pf-new-client><i class="bi bi-plus-lg"></i> Nuevo cliente</button>
     </div>
 
+    <nav class="lz-views" aria-label="Vistas de clientes"><a data-view="todos" href="clientes.html?vista=todos">Todos</a>
+<a data-view="reales" href="clientes.html?vista=reales">Reales</a>
+<a data-view="demos" href="clientes.html?vista=demos">Demos</a>
+<a data-view="cobros" href="clientes.html?vista=cobros">Cobros</a>
+<a data-view="alertas" href="clientes.html?vista=alertas">Alertas</a>
+</nav>
+    <div data-directory>
     <div class="pf-filters">
       <div class="lb-search">
         <i class="bi bi-search" aria-hidden="true"></i>
         <input type="search" placeholder="Buscar por nombre, rubro, contacto o email" aria-label="Buscar cliente" data-pf-search>
       </div>
-      <select class="lb-input pf-select" aria-label="Filtrar por tipo de cliente" data-pf-type>
-        <option value="">Todos los tipos</option>
-        <option value="real">Reales</option>
-        <option value="demo">Demo</option>
-      </select>
+      
       <div class="lb-seg" role="group" aria-label="Filtrar por estado" data-pf-filter>
-        <button type="button" data-value="" aria-pressed="true">Todos</button>
+        <button type="button" data-value="" aria-pressed="true">Todos los estados</button>
         <button type="button" data-value="activo" aria-pressed="false">Activos</button>
         <button type="button" data-value="pausado" aria-pressed="false">Pausados</button>
       </div>
@@ -57,8 +55,65 @@
     <p class="lb-msg" data-pf-msg role="status" aria-live="polite"></p>
     <div class="pf-grid" data-pf-clients></div>
     <p class="pf-empty" data-pf-empty hidden></p>
+    </div>
+    <div data-commercial hidden>
+      <p class="lz-note">Solo clientes reales. Las demos quedan fuera de los cobros y las alertas.</p>
+    <p role="status" aria-live="polite" class="gc-status" data-gc-status>Cargando cobros…</p>
+    <section aria-label="Indicadores del negocio" class="gc-kpis" data-gc-kpis></section>
+    <section class="gc-panel gc-alert-panel" aria-labelledby="gcAlertsTitle">
+      <div class="gc-panel-head">
+        <div>
+          <h2 id="gcAlertsTitle">Alertas y próximos pasos <span data-gc-alert-count aria-label="Cantidad de alertas"></span></h2>
+          <p>Se calculan con los cobros y pedidos registrados. Próximos vencimientos: 7 días; pedidos demorados: 48 horas.</p>
+        </div>
+        <button type="button" class="btn-nx-outline btn-sm" data-gc-alert-refresh>Actualizar alertas</button>
+      </div>
+      <div class="gc-alert-filters">
+        <label for="gcAlertType">Ver alertas
+          <select class="lb-input" id="gcAlertType" data-gc-alert-type>
+            <option value="todas">Todas las alertas</option>
+            <option value="urgentes">Solo urgentes</option>
+            <option value="pago">Pagos</option>
+            <option value="cambio">Pedidos de cambios</option>
+            <option value="seguimiento">Seguimientos</option>
+          </select>
+        </label>
+      </div>
+      <p class="gc-muted" data-gc-alert-status role="status" aria-live="polite">Calculando alertas…</p>
+      <ol class="gc-alert-list" data-gc-alert-list></ol>
+      <p class="gc-muted" data-gc-alert-empty hidden>No hay alertas para este filtro.</p>
+    </section>
+    <section class="gc-panel" aria-labelledby="gcClientsTitle">
+      <div class="gc-panel-head"><div><h2 id="gcClientsTitle">Cobros y planes</h2><p>Solo se cuentan pagos registrados. Los que aún no tienen movimientos figuran como «Sin datos».</p></div>
+        <button class="btn-nx-outline btn-sm" type="button" data-gc-export>Exportar todos los reales (CSV)</button>
+      </div>
+      <div class="gc-filters">
+        <label for="gcSearch">Buscar cliente
+          <input id="gcSearch" data-gc-search class="lb-input" type="search" placeholder="Nombre, email, plan o landing">
+        </label>
+        <label for="gcFilter">Mostrar
+          <select id="gcFilter" data-gc-filter class="lb-input">
+            <option value="todos">Todos</option>
+            <option value="pagos">Con pagos pendientes</option>
+            <option value="vencidos">Con pagos vencidos</option>
+            <option value="cambios">Con solicitudes pendientes</option>
+            <option value="sin-registro">Sin registro de cobros</option>
+          </select>
+        </label>
+      </div>
+      <div class="gc-table-wrap" tabindex="0" role="region" aria-label="Tabla desplazable de clientes">
+        <table class="gc-table">
+          <caption class="visually-hidden">Estado comercial y operativo de los clientes de Lanzate</caption>
+          <thead><tr><th scope="col">Cliente</th><th scope="col">Alta / inicio</th><th scope="col">Landings y planes</th><th scope="col">Cobros</th><th scope="col">Próximo vencimiento</th><th scope="col">Cambios pendientes</th><th scope="col">Acción</th></tr></thead>
+          <tbody data-gc-rows></tbody>
+        </table>
+      </div>
+      <p data-gc-empty class="pf-empty" hidden>No hay clientes que coincidan con los filtros.</p>
+    </section>
+    </div>
   </main>
 
-  <script src="js/plataforma.js?v=marca-5"></script>
+  <script src="js/plataforma.js?v=unificado-1"></script>
+  <script src="js/gestion-clientes.js?v=unificado-1"></script>
 </body>
 </html>
