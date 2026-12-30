@@ -595,6 +595,11 @@
       '<p data-manual-stage role="status"></p><ul data-manual-errors></ul><ul data-manual-warnings></ul></section>' +
       '<div class="lz-manual-actions"><button type="button" class="btn-nx-outline btn-sm" data-manual-review disabled>Enviar a revisión</button>' +
       '<button type="button" class="btn-nx btn-sm" data-manual-approve disabled>Aprobar para exportación</button></div>' +
+      '<section class="lz-release" aria-labelledby="lzReleaseTitle"><h3 id="lzReleaseTitle">Publicación en hosting independiente</h3>' +
+      '<p data-manual-release-status role="status">Comprobando la preparación…</p>' +
+      '<ul data-manual-release-errors></ul><ul data-manual-release-warnings></ul>' +
+      '<a class="btn-nx btn-sm" data-manual-package download hidden>Descargar ZIP para publicar</a>' +
+      '<p class="lz-note">El ZIP contiene la web estática y las instrucciones de alojamiento. No cambia DNS, no contrata hosting y no publica nada automáticamente.</p></section>' +
       '<p role="status" aria-live="polite" data-manual-msg></p></div>';
     document.body.appendChild(dialog);
     var el = function (sel) { return dialog.querySelector(sel); };
@@ -607,6 +612,7 @@
       review.disabled = busy || !latest || !latest.apto_para_revision || latest.estado !== "borrador";
       approve.disabled = busy || !latest || !latest.apto_para_revision || latest.estado !== "revision";
       el("[data-manual-reload]").disabled = busy;
+      el("[data-manual-package]").hidden = busy || !latest || !latest.publicacion_independiente || !latest.publicacion_independiente.lista;
     }
     function items(container, values) {
       container.replaceChildren();
@@ -620,9 +626,15 @@
         items(el("[data-manual-warnings]"), qa.advertencias);
         el("[data-manual-download]").textContent = qa.exportacion_aprobada ? "Descargar HTML aprobado" : "Descargar HTML";
         el("[data-manual-download]").href = path + "/fuente" + (qa.exportacion_aprobada ? "?aprobada_revision=" + encodeURIComponent(qa.revision) : "");
+        var publication = qa.publicacion_independiente || {lista: false, errores: [], advertencias: []};
+        el("[data-manual-release-status]").textContent = publication.lista ? "Paquete listo para descargar." : publication.errores.length ? "Corregí las rutas antes de preparar el ZIP." : "Aprobá la revisión para habilitar la descarga.";
+        items(el("[data-manual-release-errors]"), publication.errores);
+        items(el("[data-manual-release-warnings]"), publication.advertencias);
+        el("[data-manual-package]").href = path + "/fuente/paquete?aprobada_revision=" + encodeURIComponent(revision);
         if (!frame.hidden) frame.src = path + "/fuente/vista?revision=" + encodeURIComponent(revision);
       }).catch(function (err) {
         latest = null; revision = null; note.textContent = err.message;
+        el("[data-manual-release-status]").textContent = "No se pudo comprobar la preparación.";
       }).finally(controls);
     }
     function run(action) {

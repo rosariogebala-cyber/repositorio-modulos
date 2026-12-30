@@ -6,6 +6,9 @@ Levanta el panel en un puerto libre con datos de prueba (tests/fixtures) y prueb
 acceso, límites de intentos, guardados simultáneos, portal, pedidos con fotos, visitas, consultas y publicar.
 """
 import base64
+import hashlib
+import io
+import zipfile
 import json
 import os
 import re
@@ -632,10 +635,23 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(status, 200, qa)
             self.assertTrue(qa["apto_para_revision"], qa)
             rev = qa["revision"]
+            pack = path + "/fuente/paquete?aprobada_revision=%d" % rev
+            self.assertEqual(anon.call("GET", pack, raw=True)[0], 401)
+            self.assertEqual(self.team.call("GET", pack, raw=True)[0], 409)
             self.assertEqual(self.team.call("POST", path + "/revision", {"revision": rev})[0], 200)
             self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev})[0], 409)
             self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True})[0], 200)
-            self.assertTrue(self.team.call("GET", path + "/fuente/qa")[1]["exportacion_aprobada"])
+            qa = self.team.call("GET", path + "/fuente/qa")[1]
+            self.assertTrue(qa["exportacion_aprobada"])
+            self.assertTrue(qa["publicacion_independiente"]["lista"], qa)
+            status, blob = self.team.call("GET", pack, raw=True)
+            self.assertEqual(status, 200)
+            with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+                self.assertEqual(set(archive.namelist()), {"public/index.html", "VERSION.json", "LEEME.txt"})
+                self.assertEqual(archive.read("public/index.html"), source.encode("utf-8"))
+                manifest = json.loads(archive.read("VERSION.json"))
+                self.assertEqual(manifest["revision"], rev)
+                self.assertEqual(manifest["sha256"], hashlib.sha256(source.encode("utf-8")).hexdigest())
             self.assertEqual(self.team.call("GET", path + "/fuente?aprobada_revision=%d" % rev, raw=True), (200, source.encode("utf-8")))
             self.assertEqual(self.team.call("POST", path + "/publicar", {"revision": rev})[0], 409)
             self.assertIsNone(sim.repo_file("repositorio-modulos", "l/%s/%s/index.html" % (client["slug"], copy["slug"])))
@@ -647,10 +663,43 @@ class ApiTest(unittest.TestCase):
             status, qa = self.team.call("GET", path + "/fuente/qa")
             self.assertEqual(status, 200, qa)
             self.assertFalse(qa["exportacion_aprobada"])
+            self.assertEqual(self.team.call("GET", pack, raw=True)[0], 409)
             self.assertEqual(self.team.call("GET", path + "/fuente?aprobada_revision=%d" % rev, raw=True)[0], 409)
             self.assertFalse(qa["apto_para_revision"])
             self.assertTrue(any("alt" in item for item in qa["errores"]))
             self.assertEqual(self.team.call("POST", path + "/revision", {"revision": qa["revision"]})[0], 400)
+        finally:
+            if copy and "id" in copy:
+                self.team.call("DELETE", "/api/landings/%d" % copy["id"])
+            self.team.call("DELETE", "/api/clientes/%d" % client["id"])
+
+
+    def test_manual_html_release_rejects_missing_assets_and_admin_dependencies(self):
+        source = '<!doctype html><html lang="es"><head><title>QA</title><meta name="description" content="Web QA."><meta name="viewport" content="width=device-width"><base href="https://host.test/"><style>p{background:url(assets/bg.png)}</style><script src="https://www.lanzate.com.ar/api/secret"></script></head><body><main><h1>QA</h1><img src="photo.jpg" alt="Foto"><a href="contacto.html">Contacto</a></main></body></html>'
+        status, client = self.team.call("POST", "/api/clientes", {"nombre": "Paquete QA", "tipo_cliente": "demo"})
+        self.assertEqual(status, 200, client)
+        copy = None
+        try:
+            status, copy = self.team.call("POST", "/api/landings/manual", {"cliente_id": client["id"], "nombre": "Web con recursos", "html": source})
+            self.assertEqual(status, 200, copy)
+            path = "/api/landings/%d" % copy["id"]
+            rev = copy["borrador_revision"]
+            self.assertEqual(self.team.call("POST", path + "/revision", {"revision": rev})[0], 200)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True})[0], 200)
+            code, qa = self.team.call("GET", path + "/fuente/qa")
+            self.assertEqual(code, 200)
+            check = qa["publicacion_independiente"]
+            self.assertFalse(check["lista"])
+            self.assertGreaterEqual(len(check["errores"]), 5, check)
+            self.assertEqual(self.team.call("GET", path + "/fuente/paquete?aprobada_revision=%d" % rev, raw=True)[0], 409)
+            portable = source.replace('<base href="https://host.test/">', '').replace('assets/bg.png', 'https://host.test/bg.png').replace('https://www.lanzate.com.ar/api/secret', 'https://host.test/site.js').replace('photo.jpg', 'https://host.test/photo.jpg').replace('contacto.html', '#contacto')
+            status, saved = self.team.call("PUT", path + "/fuente", {"revision": rev, "html": portable})
+            self.assertEqual(status, 200, saved)
+            rev = saved["borrador_revision"]
+            self.assertEqual(self.team.call("POST", path + "/revision", {"revision": rev})[0], 200)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True})[0], 200)
+            self.assertTrue(self.team.call("GET", path + "/fuente/qa")[1]["publicacion_independiente"]["lista"])
+            self.assertEqual(self.team.call("GET", path + "/fuente/paquete?aprobada_revision=%d" % rev, raw=True)[0], 200)
         finally:
             if copy and "id" in copy:
                 self.team.call("DELETE", "/api/landings/%d" % copy["id"])

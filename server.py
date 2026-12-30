@@ -94,6 +94,7 @@ ROUTES = [
     (re.compile(r"^/api/landings/manual$"), "manual-nuevo"),
     (re.compile(r"^/api/landings/(\d+)/fuente/vista$"), "fuente-vista"),
     (re.compile(r"^/api/landings/(\d+)/fuente/qa$"), "fuente-qa"),
+    (re.compile(r"^/api/landings/(\d+)/fuente/paquete$"), "fuente-paquete"),
     (re.compile(r"^/api/landings/(\d+)/fuente$"), "fuente-manual"),
     (re.compile(r"^/api/borradores$"), "borradores"),
     (re.compile(r"^/api/landings/(\d+)/borrador/vista$"), "borrador-vista"),
@@ -4215,6 +4216,14 @@ class Handler(SimpleHTTPRequestHandler):
                 ("X-Content-Type-Options", "nosniff"),
                 ("X-Robots-Tag", "noindex, nofollow"))
             self.send_body(200, raw, "text/html; charset=utf-8")
+            return None
+        if name == "fuente-paquete" and method == "GET":
+            revision = (query.get("aprobada_revision") or [""])[0]
+            filename, raw = manual_html.release_package(sys.modules[__name__], ident, revision)
+            self.extra_headers = tuple(self.extra_headers) + (
+                ("Content-Disposition", 'attachment; filename="' + filename + '"'),
+                ("X-Content-Type-Options", "nosniff"))
+            self.send_body(200, raw, "application/zip")
             return None
         if name == "fuente-manual" and method == "GET":
             approved = (query.get("aprobada_revision") or [None])[0]

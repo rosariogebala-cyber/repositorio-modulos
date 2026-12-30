@@ -43,3 +43,9 @@
 .lz-manual-body [data-manual-errors]{color:#a22626}
 .lz-manual-new{white-space:nowrap}
 @media(max-width:480px){.lz-manual-dialog{width:96vw}.lz-manual-actions>*{flex:1 1 auto}.lz-manual-head h2{flex:1 1 100%}}
+
+.lz-release{display:grid;gap:8px;border:1px solid #dadbec;border-radius:12px;background:#f8f7fc;padding:16px;min-width:0;overflow-wrap:anywhere}
+.lz-release h3,.lz-release p,.lz-release ul{margin:0}
+.lz-release h3{font-size:1.15rem}
+.lz-release [data-manual-release-errors]{color:#a22626}
+.lz-release [data-manual-package]{justify-self:start}

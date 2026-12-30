@@ -1,5 +1,10 @@
 """HTML a medida: almacenamiento privado, control de revisión y preview aislada."""
 import re
+import hashlib
+import io
+import json
+import zipfile
+from urllib.parse import urlsplit
 from collections import Counter
 
 MAX_HTML = 2_000_000
@@ -133,6 +138,7 @@ def qa(s, landing_id):
     result = analyze(s, draft)
     result.update(estado=draft["estado"], revision=draft["revision"], adaptado=bool(draft.get("adaptado")),
                   apto_para_revision=not result["errores"], exportacion_aprobada=draft["estado"]=="aprobado" and draft.get("aprobada_revision")==draft["revision"])
+    result["publicacion_independiente"] = release_check(s, draft)
     return result
 
 
@@ -171,3 +177,100 @@ def approved_download(s, landing_id, revision):
     if str(draft["revision"]) != revision or draft.get("estado") != "aprobado" or draft.get("aprobada_revision") != draft["revision"]:
         raise s.ApiError(409, "La versión aprobada cambió. Actualizá el control de calidad.")
     return row["slug"] + ".html", draft["contenido"]["html"].encode("utf-8")
+
+
+def release_check(s, draft):
+    """Preflight conservador: no consulta URLs ni ejecuta JS, el ZIP solo contiene HTML."""
+    errors = []
+    warnings = [
+        "Comprobá enlaces, recursos externos, formularios, métricas y accesibilidad en el dominio final: esta prueba no ejecuta JavaScript ni comprueba la red.",
+        "El archivo debe alojarse en un origen independiente del panel, con HTTPS y sin variables de entorno ni cookies administrativas."
+    ]
+    doc = s.html_dom.document_fromstring(draft["contenido"]["html"])
+    if doc.xpath("//base"):
+        errors.append("Eliminá <base> y convertí las rutas necesarias en URLs HTTPS públicas o recursos integrados.")
+    def inspect_url(value, label, *, resource=False, form=False):
+        value = (value or "").strip()
+        if not value:
+            return
+        if value.startswith("#") and not form:
+            return
+        if resource and value.lower().startswith("data:"):
+            if not re.match(r"data:(?:image/|font/|audio/|video/|application/(?:font-|octet-stream))", value, re.I):
+                errors.append(label + ": el recurso integrado debe ser una imagen, fuente, audio o video.")
+            return
+        if not resource and not form and (value in ("/", "./") or value.startswith("?") or value.lower().startswith(("tel:", "mailto:"))):
+            return
+        try:
+            parsed = urlsplit(value)
+            safe = parsed.scheme.lower() == "https" and bool(parsed.hostname) and not parsed.username and not parsed.password
+            host = (parsed.hostname or "").lower().rstrip(".")
+            path = parsed.path.lower()
+        except ValueError:
+            safe, host, path = False, "", ""
+        if not safe or host in ("localhost", "127.0.0.1", "::1"):
+            errors.append(label + ": usá una URL HTTPS pública o integrá el recurso; el paquete no incluye archivos relativos.")
+        elif (host == "lanzate.com.ar" or host.endswith(".lanzate.com.ar")) and path.startswith(("/api", "/data", "/maquetas", "/dashboard", "/portal")):
+            errors.append(label + ": no se permite depender del panel administrativo de Lánzate.")
+    attrs = ("src", "poster", "data", "href", "action", "formaction", "background")
+    for node in doc.iter():
+        if not isinstance(node.tag, str):
+            continue
+        tag = node.tag.lower()
+        for attr in attrs:
+            value = node.get(attr)
+            if value is None or (attr == "data" and tag != "object"):
+                continue
+            if attr == "href" and tag not in ("a", "area", "link", "use", "image"):
+                continue
+            resource = attr in ("src", "poster", "data", "background") or (attr == "href" and tag in ("link", "use", "image"))
+            inspect_url(value, tag + "[" + attr + "]", resource=resource, form=attr in ("action", "formaction"))
+        for attr in ("srcset", "imagesrcset"):
+            if node.get(attr):
+                v = node.get(attr)
+                if "data:" in v.lower():
+                    errors.append(tag + "[" + attr + "]: usá una imagen integrada en src o URLs HTTPS en srcset.")
+                else:
+                    for candidate in v.split(","):
+                        if candidate.strip():
+                            inspect_url(candidate.split()[0], tag + "[" + attr + "]", resource=True)
+        style = node.get("style", "")
+        if tag == "style":
+            style += "\n" + (node.text or "")
+        for match in re.finditer(r"url\(\s*(?:\"([^\"]*)\"|'([^']*)'|([^)]*))\s*\)", style, re.I):
+            inspect_url(next((v for v in match.groups() if v is not None), ""), "CSS url()", resource=True)
+        for match in re.finditer(r"@import\s+['\"]([^'\"]+)['\"]", style, re.I):
+            inspect_url(match.group(1), "CSS @import", resource=True)
+    if doc.xpath("//form[not(@action) or not(normalize-space(@action))]"):
+        warnings.append("Hay formularios sin action: verificá que su JavaScript envíe a un servicio propio y no al panel.")
+    if doc.xpath("//script"):
+        warnings.append("Revisá el JavaScript (importaciones dinámicas y llamadas fetch): nunca incluyas claves privadas ni rutas administrativas.")
+    errors = list(dict.fromkeys(errors))
+    approved = draft["estado"] == "aprobado" and draft.get("aprobada_revision") == draft["revision"]
+    return {"lista": approved and not errors, "errores": errors, "advertencias": warnings}
+
+
+def release_package(s, landing_id, revision):
+    row, draft = load(s, landing_id)
+    if str(draft["revision"]) != revision or draft["estado"] != "aprobado" or draft.get("aprobada_revision") != draft["revision"]:
+        raise s.ApiError(409, "Solo se prepara un paquete de la revisión aprobada vigente.")
+    check = release_check(s, draft)
+    if check["errores"]:
+        raise s.ApiError(409, "Preparación incompleta: " + "; ".join(check["errores"][:6]))
+    raw = draft["contenido"]["html"].encode("utf-8")
+    manifest = {"archivo": "public/index.html", "revision": draft["revision"],
+                "sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)}
+    instructions = """LANZATE — Paquete web estático
+1. Descomprimí este ZIP. Subí SOLO el contenido de la carpeta public al directorio web de un alojamiento independiente.
+2. Usá un dominio de cliente u origen independiente de la administración de Lánzate, con HTTPS. No uses el dominio del panel ni su carpeta de landings.
+3. Confirmá que el HTML coincide con VERSION.json. El hash SHA-256 identifica exactamente la revisión aprobada.
+4. Probá la web real en computadora y móvil: imágenes, fuentes, navegación, formularios, analítica, consentimiento, SEO y accesibilidad.
+5. El ZIP no crea ni publica un alojamiento, no incluye credenciales, DNS, servicios de backend ni archivos JS/CSS separados.
+6. Conservá este ZIP fuera del directorio público para poder volver a la versión anterior de tu web.
+"""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("public/index.html", raw)
+        archive.writestr("VERSION.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+        archive.writestr("LEEME.txt", instructions)
+    return row["slug"] + "-publicacion.zip", out.getvalue()
