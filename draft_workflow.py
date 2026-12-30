@@ -207,6 +207,7 @@ def move(s, landing_id, action, data):
         errors = quality_errors(s, landing_id, draft)
         if errors:
             raise s.ApiError(400, "Corregí antes de aprobar: " + "; ".join(errors[:8]))
+        s.creative_review(data, draft)
         draft["estado"] = "aprobado"
         draft["aprobada_revision"] = draft["revision"]
     elif action == "publicar" and draft["estado"] == "aprobado":
@@ -217,11 +218,14 @@ def move(s, landing_id, action, data):
             raise s.ApiError(400, "Publicación bloqueada: " + "; ".join(errors[:8]))
         # ÚNICO punto que escribe la landing pública.
         published = s.save_landing(draft["contenido"], landing_id, origen="aprobado_por_equipo")
-        if draft.get("extras_aprobados"):
+        if draft.get("extras_aprobados") or draft.get("creatividad_revision"):
             with s.store("landings") as db:
                 row = s.find_landing(db, landing_id)
-                row["extras_aprobados"] = True
-                row["aprobacion_comercial_fecha"] = draft.get("aprobacion_comercial_fecha")
+                if draft.get("extras_aprobados"):
+                    row["extras_aprobados"] = True
+                    row["aprobacion_comercial_fecha"] = draft.get("aprobacion_comercial_fecha")
+                if draft.get("creatividad_revision"):
+                    row["creatividad_revision"] = draft["creatividad_revision"]
         s.FILES.delete("datos", path(landing_id))
         published["borrador_estado"] = "sin_borrador"
         return published
@@ -280,7 +284,9 @@ def qa_summary(s, landing_id):
             "plan": plan.get("nombre") if plan else "",
             "secciones": sections, "limite": int(plan.get("secciones") or 0) if plan else 0,
             "extras_aprobados": bool(draft.get("extras_aprobados")),
-            "estado": draft.get("estado"), "revision": draft.get("revision")}
+            "estado": draft.get("estado"), "revision": draft.get("revision"),
+            "creatividad": s.default_rules().get("creatividad", {}),
+            "creatividad_revision": draft.get("creatividad_revision") if (draft.get("creatividad_revision") or {}).get("revision") == draft["revision"] else None}
 
 
 def preview(s, landing_id):

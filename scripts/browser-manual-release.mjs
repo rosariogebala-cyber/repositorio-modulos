@@ -40,6 +40,10 @@ try {
       await editor.frameLocator('iframe').getByRole('heading',{name:'Web ficticia QA'}).waitFor();
       await editor.getByRole('button',{name:'Ocultar vista previa'}).click();
       await editor.getByRole('button',{name:'Enviar a revisión'}).click();
+      const creativeChecks = editor.locator('[data-manual-creative-list] input[type=checkbox]');
+      await creativeChecks.first().waitFor({state:'attached'});
+      assert.equal(await creativeChecks.count(),7);
+      for (const check of await creativeChecks.all()) await check.check();
       await editor.getByRole('button',{name:'Aprobar para exportación'}).click();
       await editor.getByText('Paquete listo para descargar.',{exact:true}).waitFor();
       const el = editor.locator('[data-manual-package]');
@@ -91,6 +95,12 @@ try {
       await hosting.getByRole('button',{name:'Actualizar',exact:true}).click();
       await hosting.getByText(/Hay cambios posteriores a la versión externa registrada/).waitFor();
       assert.deepEqual(errors,[]);
+      await hostingPage.goto(base.origin + "/maquetas/reglas.html#creatividad");
+      await hostingPage.getByRole("heading",{name:"Una web con identidad propia"}).waitFor();
+      await hostingPage.getByText("Hero diseñado desde cero",{exact:true}).waitFor();
+      assert.equal(await hostingPage.locator("[data-rg-creative] li").count(),7);
+      await hostingPage.getByRole("tab",{name:"Resumen"}).click();
+      assert.ok((await hostingPage.locator("[data-rg-summary]").innerText()).includes("Hero diseñado desde cero"));
       await hostingPage.close();
       report.push({width, create:true, preview:true, approval:true, zip:true, hosting:true, approvalReset:true, horizontalOverflow:false});
       console.log(width+'px: carga, preview, revisión, ZIP, alojamiento y edición verificados');

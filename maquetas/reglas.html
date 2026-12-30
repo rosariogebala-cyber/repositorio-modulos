@@ -26,7 +26,7 @@
       <div>
         <p class="lb-kicker">Plataforma · Control de calidad</p>
         <h1 class="pf-title">Reglas</h1>
-        <p class="pf-sub">Definí cómo tiene que ser cada landing: largo de los textos, tamaño y peso de las imágenes y orden de las secciones. El constructor las revisa en vivo mientras&nbsp;armás.</p>
+        <p class="pf-sub">Definí la calidad creativa y técnica de cada web. El constructor revisa estructura, textos e imágenes; la dirección creativa se confirma antes de aprobar.</p>
       </div>
       <div class="rg-head-actions">
         <button class="btn-nx-outline" type="button" data-rg-reset><i class="bi bi-arrow-counterclockwise"></i> Valores recomendados</button>
@@ -38,6 +38,7 @@
 
     <div class="lb-tabs rg-tabs" role="tablist" aria-label="Tipos de reglas">
       <button type="button" role="tab" aria-selected="true" data-rg-tab="estructura"><i class="bi bi-diagram-3"></i> Estructura</button>
+      <button type="button" role="tab" aria-selected="false" data-rg-tab="creatividad"><i class="bi bi-lightning-charge"></i> Dirección creativa</button>
       <button type="button" role="tab" aria-selected="false" data-rg-tab="textos"><i class="bi bi-fonts"></i> Textos</button>
       <button type="button" role="tab" aria-selected="false" data-rg-tab="imagenes"><i class="bi bi-image"></i> Imágenes</button>
       <button type="button" role="tab" aria-selected="false" data-rg-tab="resumen"><i class="bi bi-card-text"></i> Resumen</button>
@@ -76,6 +77,13 @@
           <label class="rg-option"><input type="radio" name="rgBlock" value="avisar" data-rg-block> <span><b>Avisar y dejar guardar</b><small>El constructor muestra lo que falta corregir, y la landing se guarda igual.</small></span></label>
           <label class="rg-option"><input type="radio" name="rgBlock" value="bloquear" data-rg-block> <span><b>Guardar solo sin errores</b><small>La landing se guarda cuando ya no quedan errores; los avisos no frenan.</small></span></label>
         </div>
+      </section>
+    </div>
+
+    <div data-rg-panel="creatividad" hidden>
+      <section class="pf-panel" aria-labelledby="rgCreativeTitle">
+        <div class="pf-panel-head"><div><h2 id="rgCreativeTitle">Una web con identidad propia</h2><p class="rg-note">Reutilizamos código, no diseños. Son criterios obligatorios de revisión humana para nuevas aprobaciones, no pruebas automáticas de originalidad.</p></div></div>
+        <ul class="rg-list" data-rg-creative></ul>
       </section>
     </div>
 
@@ -172,7 +180,7 @@
   </div>
 
   <script src="js/plataforma.js?v=unificado-1"></script>
-  <script src="js/reglas.js"></script>
-  <script src="js/reglas-editor.js"></script>
+  <script src="js/reglas.js?v=creatividad-1"></script>
+  <script src="js/reglas-editor.js?v=creatividad-1"></script>
 </body>
 </html>

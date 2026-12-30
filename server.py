@@ -730,21 +730,39 @@ def read_config():
     return config
 
 
-def read_rules():
-    data = read_data("reglas", {})
-    if data:
-        return data
+def default_rules():
     try:
         with open(os.path.join(DATA, "reglas.json"), encoding="utf-8") as fh:
-            data = json.load(fh)
-        return data if isinstance(data, dict) else {}
+            rules = json.load(fh)
+        return rules if isinstance(rules, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def read_rules():
+    defaults = default_rules()
+    data = read_data("reglas", {})
+    if not isinstance(data, dict) or not data:
+        return defaults
+    # No sobrescribir las configuraciones privadas previas de estructura, textos e imágenes.
+    # La política creativa es común a todo el equipo y se versiona con el código.
+    return dict(data, creatividad=defaults.get("creatividad", {}))
+
+
+def creative_review(data, draft):
+    policy = default_rules().get("creatividad") or {}
+    required = [rule["id"] for rule in policy.get("reglas", [])]
+    confirmed = data.get("creatividad_confirmada")
+    if not required or not isinstance(confirmed, list) or sorted(str(item) for item in confirmed) != sorted(required):
+        raise ApiError(409, "Confirmá todos los criterios de dirección creativa antes de aprobar.")
+    draft["creatividad_revision"] = {"version": policy["version"], "revision": draft["revision"], "criterios": required,
+                                     "fecha": now_ms()}
 
 
 def save_rules(data):
     if not isinstance(data.get("textos"), dict) or not isinstance(data.get("imagenes"), dict):
         raise ApiError(400, "Las reglas no tienen el formato esperado")
+    data["creatividad"] = default_rules().get("creatividad", {})
     data["actualizado"] = now_ms()
     with _lock:
         write_data("reglas", data)

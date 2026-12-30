@@ -138,6 +138,8 @@ def qa(s, landing_id):
     result = analyze(s, draft)
     result.update(estado=draft["estado"], revision=draft["revision"], adaptado=bool(draft.get("adaptado")),
                   apto_para_revision=not result["errores"], exportacion_aprobada=draft["estado"]=="aprobado" and draft.get("aprobada_revision")==draft["revision"])
+    result["creatividad"] = s.default_rules().get("creatividad", {})
+    result["creatividad_revision"] = draft.get("creatividad_revision") if (draft.get("creatividad_revision") or {}).get("revision") == draft["revision"] else None
     result["publicacion_independiente"] = release_check(s, draft)
     return result
 
@@ -153,6 +155,7 @@ def move(s, landing_id, action, data):
     if action == "revision" and draft["estado"] == "borrador":
         draft["estado"] = "revision"
     elif action == "aprobar" and draft["estado"] == "revision" and data.get("confirmado") is True:
+        s.creative_review(data, draft)
         draft.update(estado="aprobado", aprobada_revision=draft["revision"], aprobada_fecha=s.now_ms())
     else:
         raise s.ApiError(409, "Primero enviá a revisión y confirmá la revisión humana.")

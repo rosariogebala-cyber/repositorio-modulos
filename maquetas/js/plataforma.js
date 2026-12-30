@@ -593,6 +593,7 @@
       '<p class="lz-note">En la vista privada, formularios y conexiones fetch/XHR están bloqueados; los recursos externos no autorizados pueden no mostrarse.</p>' +
       '<section aria-labelledby="lzManualCheck"><h3 id="lzManualCheck">Control de calidad</h3>' +
       '<p data-manual-stage role="status"></p><ul data-manual-errors></ul><ul data-manual-warnings></ul></section>' +
+      '<fieldset class="lz-release" data-manual-creative><legend>Dirección creativa</legend><p class="lz-note">Confirmá los criterios de originalidad, identidad y movimiento antes de aprobar. Esta revisión es humana.</p><div data-manual-creative-list></div></fieldset>' +
       '<div class="lz-manual-actions"><button type="button" class="btn-nx-outline btn-sm" data-manual-review disabled>Enviar a revisión</button>' +
       '<button type="button" class="btn-nx btn-sm" data-manual-approve disabled>Aprobar para exportación</button></div>' +
       '<section class="lz-release" aria-labelledby="lzReleaseTitle"><h3 id="lzReleaseTitle">Publicación en hosting independiente</h3>' +
@@ -607,10 +608,12 @@
     var review = el("[data-manual-review]"), approve = el("[data-manual-approve]");
     var stage = el("[data-manual-stage]"), note = el("[data-manual-msg]");
     var revision = null, busy = false, latest = null, changed = false;
+    function creativeSelection() { return Array.from(dialog.querySelectorAll("[data-manual-creative-list] input:checked")).map(function (c) { return c.value; }); }
     function controls() {
       form.querySelector("button").disabled = busy || revision === null;
       review.disabled = busy || !latest || !latest.apto_para_revision || latest.estado !== "borrador";
-      approve.disabled = busy || !latest || !latest.apto_para_revision || latest.estado !== "revision";
+      var count = latest && latest.creatividad && latest.creatividad.reglas ? latest.creatividad.reglas.length : 0;
+      approve.disabled = busy || !latest || !latest.apto_para_revision || latest.estado !== "revision" || !count || creativeSelection().length !== count;
       el("[data-manual-reload]").disabled = busy;
       el("[data-manual-package]").hidden = busy || !latest || !latest.publicacion_independiente || !latest.publicacion_independiente.lista;
     }
@@ -624,6 +627,13 @@
         stage.textContent = ({borrador: "Borrador privado", revision: "En revisión humana", aprobado: "Aprobado para exportación"})[qa.estado] || qa.estado;
         items(el("[data-manual-errors]"), qa.errores.map(function (x) { return "Corregir: " + x; }));
         items(el("[data-manual-warnings]"), qa.advertencias);
+        var creativeList = el("[data-manual-creative-list]"); creativeList.replaceChildren();
+        (qa.creatividad && qa.creatividad.reglas || []).forEach(function (rule) {
+          var label = document.createElement("label"), check = document.createElement("input"), detail = document.createElement("span");
+          label.className = "lz-creative-check"; check.type = "checkbox"; check.value = rule.id;
+          check.disabled = qa.estado !== "revision"; check.checked = !!(qa.creatividad_revision && qa.creatividad_revision.criterios.includes(rule.id));
+          detail.textContent = rule.label + " — " + rule.detalle; label.append(check, detail); creativeList.appendChild(label);
+        });
         el("[data-manual-download]").textContent = qa.exportacion_aprobada ? "Descargar HTML aprobado" : "Descargar HTML";
         el("[data-manual-download]").href = path + "/fuente" + (qa.exportacion_aprobada ? "?aprobada_revision=" + encodeURIComponent(qa.revision) : "");
         var publication = qa.publicacion_independiente || {lista: false, errores: [], advertencias: []};
@@ -653,9 +663,10 @@
       }); });
     });
     review.addEventListener("click", function () { run(function () { return api("POST", path + "/revision", {revision: revision}); }); });
+    el("[data-manual-creative-list]").addEventListener("change", controls);
     approve.addEventListener("click", function () {
       if (!window.confirm("¿Revisaste el contenido, los enlaces, los contactos, las imágenes, la accesibilidad y la vista móvil? La aprobación no publica nada.")) return;
-      run(function () { return api("POST", path + "/aprobar", {revision: revision, confirmado: true}); });
+      run(function () { return api("POST", path + "/aprobar", {revision: revision, confirmado: true, creatividad_confirmada: creativeSelection()}); });
     });
     el("[data-manual-preview]").addEventListener("click", function () {
       frame.hidden = !frame.hidden;

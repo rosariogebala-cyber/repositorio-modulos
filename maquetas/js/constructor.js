@@ -4944,6 +4944,13 @@
     renderMode();
     var id = state.landingId;
     var actionData = { revision: state.borradorRevision };
+    if (next === "aprobar") {
+      var creative = ((rules || window.LanzateReglas.defaults()).creatividad || {}).reglas || [];
+      if (!creative.length || !window.confirm("Confirmá que revisaste personalmente todos los criterios creativos:\n\n" + creative.map(function (r) { return "• " + r.label + ": " + r.detalle; }).join("\n") + "\n\n¿Confirmás todos los criterios?")) {
+        busy = false; renderMode(); return;
+      }
+      actionData.creatividad_confirmada = creative.map(function (r) { return r.id; });
+    }
     if (next === "aprobar" && planSectionWarning().extra) {
       if (!window.confirm("Esta landing supera el plan. ¿Confirmás que aprobaste comercialmente las secciones adicionales y su presupuesto?")) {
         busy = false;
@@ -5061,6 +5068,8 @@
     workflowText(workflowReport, "h2", "Control de calidad");
     workflowText(workflowReport, "p", errors.length ? "Hay correcciones obligatorias antes de aprobar." : "Sin errores bloqueantes detectados en el borrador guardado.", errors.length ? "lz-quality-block" : "lz-quality-ok");
     workflowText(workflowReport, "p", "Plan " + (report.plan || "Sin definir") + " · " + report.secciones + "/" + report.limite + " secciones de contenido. " + (report.secciones > report.limite ? "Requiere aprobación de adicionales." : "Dentro del cupo."));
+    workflowText(workflowReport, "h3", "Dirección creativa · revisión humana");
+    (report.creatividad && report.creatividad.reglas || []).forEach(function (r) { workflowText(workflowReport, "p", r.label + ": " + r.detalle); });
     function group(title, entries, mandatory) {
       workflowText(workflowReport, "h3", title + " (" + entries.length + ")");
       if (!entries.length) { workflowText(workflowReport, "p", "Sin pendientes."); return; }

@@ -28,6 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import servicios_simulados as sim  # noqa: E402
 
+CREATIVE_IDS = ["hero-original","header-identidad","movimiento-intencional","mobile","movimiento-accesible","identidad-coherente","modulos-interiores"]
+
 TEAM = {"usuario": "equipo", "clave": "clave-del-equipo-123"}
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
@@ -517,7 +519,7 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 200, out)
         self.assertEqual(out["borrador_estado"], "revision")
         status, out = self.team.call("POST", "/api/landings/%d/aprobar" % original["id"],
-                                      {"revision": draft["borrador_revision"]})
+                                      {"revision": draft["borrador_revision"], "creatividad_confirmada": CREATIVE_IDS})
         self.assertEqual(status, 200, out)
         self.assertEqual(out["borrador_estado"], "aprobado")
         status, out = self.team.call("POST", "/api/landings/%d/publicar" % original["id"],
@@ -606,6 +608,25 @@ class ApiTest(unittest.TestCase):
             self.team.call("DELETE", "/api/clientes/%d" % client["id"])
 
 
+
+    def test_creative_rules_preserve_existing_quality_settings(self):
+        anon = Client(self.base, "10.0.8.35")
+        self.assertEqual(anon.call("GET", "/api/reglas")[0], 401)
+        status, original = self.team.call("GET", "/api/reglas")
+        self.assertEqual(status, 200, original)
+        self.assertEqual([r["id"] for r in original["creatividad"]["reglas"]], CREATIVE_IDS)
+        self.assertEqual(original["creatividad"]["modalidad"], "revision_humana")
+        try:
+            changed = dict(original, creatividad={"reglas":[]})
+            status, saved = self.team.call("PUT", "/api/reglas", changed)
+            self.assertEqual(status, 200, saved)
+            self.assertEqual(saved["creatividad"], original["creatividad"])
+            self.assertEqual(saved["estructura"], original["estructura"])
+            self.assertEqual(saved["textos"], original["textos"])
+            self.assertEqual(saved["imagenes"], original["imagenes"])
+        finally:
+            self.team.call("PUT", "/api/reglas", original)
+
     def test_manual_html_upload_review_and_export(self):
         anon = Client(self.base, "10.0.8.19")
         source = '<!doctype html><html lang="es"><head><title>Web QA</title><meta name="description" content="Una descripción de prueba."><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main><h1>Negocio QA</h1><p>Contenido revisado.</p></main></body></html>'
@@ -640,9 +661,13 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(self.team.call("GET", pack, raw=True)[0], 409)
             self.assertEqual(self.team.call("POST", path + "/revision", {"revision": rev})[0], 200)
             self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev})[0], 409)
-            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True})[0], 200)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True})[0], 409)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True, "creatividad_confirmada": CREATIVE_IDS[:-1]})[0], 409)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True, "creatividad_confirmada": CREATIVE_IDS})[0], 200)
             qa = self.team.call("GET", path + "/fuente/qa")[1]
             self.assertTrue(qa["exportacion_aprobada"])
+            self.assertEqual(qa["creatividad_revision"]["revision"], rev)
+            self.assertEqual(qa["creatividad_revision"]["criterios"], CREATIVE_IDS)
             self.assertTrue(qa["publicacion_independiente"]["lista"], qa)
             status, blob = self.team.call("GET", pack, raw=True)
             self.assertEqual(status, 200)
@@ -685,7 +710,7 @@ class ApiTest(unittest.TestCase):
             path = "/api/landings/%d" % copy["id"]
             rev = copy["borrador_revision"]
             self.assertEqual(self.team.call("POST", path + "/revision", {"revision": rev})[0], 200)
-            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True})[0], 200)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True, "creatividad_confirmada": CREATIVE_IDS})[0], 200)
             code, qa = self.team.call("GET", path + "/fuente/qa")
             self.assertEqual(code, 200)
             check = qa["publicacion_independiente"]
@@ -697,7 +722,7 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(status, 200, saved)
             rev = saved["borrador_revision"]
             self.assertEqual(self.team.call("POST", path + "/revision", {"revision": rev})[0], 200)
-            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True})[0], 200)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True, "creatividad_confirmada": CREATIVE_IDS})[0], 200)
             self.assertTrue(self.team.call("GET", path + "/fuente/qa")[1]["publicacion_independiente"]["lista"])
             self.assertEqual(self.team.call("GET", path + "/fuente/paquete?aprobada_revision=%d" % rev, raw=True)[0], 200)
         finally:
@@ -737,7 +762,7 @@ class ApiTest(unittest.TestCase):
             saved["confirmado"] = True
             self.assertEqual(self.team.call("PUT", endpoint, saved)[0], 409)
             self.assertEqual(self.team.call("POST", path + "/revision", {"revision":rev})[0], 200)
-            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision":rev,"confirmado":True})[0], 200)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision":rev,"confirmado":True,"creatividad_confirmada":CREATIVE_IDS})[0], 200)
             status, published = self.team.call("PUT", endpoint, saved)
             self.assertEqual(status, 200, published)
             self.assertEqual(published["webs"][0]["registro"]["revision_publicada"], rev)
