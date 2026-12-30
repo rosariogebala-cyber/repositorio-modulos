@@ -4211,7 +4211,6 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_body(200, raw, "application/octet-stream")
             return None
         if name == "borrador-vista" and method == "GET":
-            import sys
             html = draft_workflow.preview(sys.modules[__name__], ident)
             self.extra_headers = tuple(self.extra_headers) + (("Content-Security-Policy", PANEL_CSP),
                                                                ("Cache-Control", "no-store"),

@@ -51,7 +51,7 @@ test -s public/negocios/proyectos/portal-pilates/index.html
 for demo in barberia-la-esquilada ferreteria-bulon yoga-marea; do
   test -s "public/negocios/proyectos/$demo/index.html"
   # La copia privada descargable tiene que coincidir con la demo de la revisión fijada.
-  cmp "catalogo/demos/$demo.html" "$negocios_tmp/proyectos/$demo/index.html"
+  node -e 'const fs=require("node:fs"); if (!fs.readFileSync(process.argv[1]).equals(fs.readFileSync(process.argv[2]))) { console.error("La referencia no coincide con la demo", process.argv[1]); process.exit(1); }' "catalogo/demos/$demo.html" "$negocios_tmp/proyectos/$demo/index.html"
 done
 test -s public/negocios/proyectos/compartido/demo.js
 grep -q 'www.lanzate.com.ar/negocios/' public/negocios/index.html
