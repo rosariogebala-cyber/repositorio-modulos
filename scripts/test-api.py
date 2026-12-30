@@ -562,6 +562,39 @@ class ApiTest(unittest.TestCase):
         self.assertEqual([l.get("html") for l in before], [l.get("html") for l in read_js("lanzate-datos", "data/landings.js")])
 
     # --- Versiones, direcciones viejas y sitemap ---------------------------------------------
+    def test_duplicate_to_another_client_creates_private_draft(self):
+        status, target = self.team.call("POST", "/api/clientes", {
+            "nombre": "Destino de copia QA", "tipo_cliente": "demo"})
+        self.assertEqual(status, 200, target)
+        lid = self.landing["id"]
+        endpoint = "/api/landings/%d/duplicate" % lid
+        original = next(r for r in read_js("lanzate-datos", "data/landings.js") if r["id"] == lid)
+        copies = []
+        try:
+            self.assertEqual(Client(self.base, "10.0.8.5").call("POST", endpoint, {"cliente_id": target["id"]})[0], 401)
+            self.assertEqual(self.team.call("POST", endpoint, {"cliente_id": 0})[0], 400)
+            self.assertEqual(self.team.call("POST", endpoint, {"cliente_id": 99999999})[0], 404)
+            for _ in range(2):
+                status, copy = self.team.call("POST", endpoint, {"cliente_id": target["id"]})
+                self.assertEqual(status, 200, copy)
+                copies.append(copy)
+                self.assertEqual(copy["cliente_id"], target["id"])
+                self.assertEqual(copy["borrador_estado"], "borrador")
+                self.assertFalse(copy["publicada"])
+                self.assertFalse(copy["disponible"])
+                self.assertIsNone(sim.repo_file("repositorio-modulos", "l/%s/%s/index.html" % (target["slug"], copy["slug"])))
+                draft = json.loads(sim.repo_file("lanzate-datos", "borradores/%d.json" % copy["id"]))
+                self.assertEqual(draft["contenido"]["cliente_id"], target["id"])
+                self.assertEqual(draft["contenido"]["items"], original["items"])
+                self.assertNotIn("medicion", draft["contenido"])
+                self.assertNotIn("rutas_anteriores", draft["contenido"])
+            self.assertNotEqual(copies[0]["slug"], copies[1]["slug"])
+            self.assertEqual(original, next(r for r in read_js("lanzate-datos", "data/landings.js") if r["id"] == lid))
+        finally:
+            for copy in copies:
+                self.team.call("DELETE", "/api/landings/%d" % copy["id"])
+            self.team.call("DELETE", "/api/clientes/%d" % target["id"])
+
     def test_versions_and_old_address_redirect(self):
         status, copy = self.team.call("POST", "/api/landings/%d/duplicate" % self.landing["id"])
         self.assertEqual(status, 200, copy)

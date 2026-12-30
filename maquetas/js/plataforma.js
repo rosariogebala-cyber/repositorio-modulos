@@ -518,7 +518,7 @@
           return '<option value="b:' + esc(b.id) + '">' + esc((b.payload && b.payload.business) || "Brief") + "</option>";
         }).join("");
         dialog.innerHTML = '<form class="pf-form"><h2 id="lzDupTitle">Usar «' + esc(lp.nombre) + '» en otro lado</h2>' +
-          '<p class="pf-help">Se crea una copia para el cliente o el brief que elijas. El original no se mueve.</p>' +
+          '<p class="pf-help">El original no se mueve. Una copia para otro cliente queda como borrador privado: revisá marca, datos e imágenes antes de publicar.</p>' +
           '<label class="pf-field is-wide"><span>Cliente</span><select class="lb-input" name="destino"><option value="">Elegí un cliente</option>' + clientOpts + "</select></label>" +
           (briefOpts ? '<label class="pf-field is-wide"><span>O un brief</span><select class="lb-input" name="brief"><option value="">Ninguno</option>' + briefOpts + "</select></label>" : "") +
           '<p class="lb-msg" data-dup-msg role="status"></p>' +
@@ -665,7 +665,7 @@
               ? api("POST", "/api/demos/usar", { archivo: lp.archivo, cliente_id: target.cliente_id, nombre: lp.nombre })
               : api("POST", "/api/landings/" + lp.id + "/duplicate", { cliente_id: target.cliente_id });
           return req.then(function (copy) {
-            report("«" + copy.nombre + "» quedó en " + (copy.cliente || "el cliente elegido") + ".", "ok");
+            report("«" + copy.nombre + "» quedó en " + (copy.cliente || "el cliente elegido") + (copy.borrador_estado === "borrador" ? " como borrador privado. Revisalo antes de publicar." : "."), "ok");
             if (opts.onChange) opts.onChange();
           }).catch(function (err) { btn.disabled = false; report(err.message, "warn"); });
         });

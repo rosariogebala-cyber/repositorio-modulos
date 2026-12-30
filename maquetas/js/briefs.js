@@ -192,7 +192,7 @@ async function pickLandingForBrief(r){
         ? await fetch("/api/demos/usar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({archivo:lp.archivo,cliente_id:client.id,nombre:lp.nombre})}).then(async x=>{const data=await x.json();if(!x.ok)throw Error(data.error||"copy");return data;})
         : await fetch("/api/landings/"+lp.id+"/duplicate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cliente_id:client.id})}).then(async x=>{const data=await x.json();if(!x.ok)throw Error(data.error||"copy");return data;});
     r.cliente_id=client.id;
-    window.alert("«"+copy.nombre+"» quedó lista para "+client.nombre+".");
+    window.alert("«"+copy.nombre+"» quedó asignada a "+client.nombre+(copy.borrador_estado==="borrador"?" como borrador privado. Revisala antes de publicar.":"."));
     renderDetail();
   }catch(err){
     window.alert(err.message==="empty"?"Todavía no hay landings para usar.":err.message==="pick"?"Elegí un número de la lista.":"No se pudo usar esa landing. Reintentá.");

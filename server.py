@@ -2416,11 +2416,15 @@ def set_landing_example(landing_id, value, order=None):
     return landing_dict(row, client)
 
 
-def duplicate_landing(landing_id):
-    with store("clientes", "landings") as db:
+def duplicate_landing(landing_id, target_id=None):
+    """Conserva la copia histórica para el mismo cliente. Otra cuenta recibe un borrador privado."""
+    with store("clientes", "landings", save=False) as db:
         row = find_landing(db, landing_id)
-        client = find_client(db, row["cliente_id"])
-        taken = {l["slug"] for l in db["landings"] if l["cliente_id"] == row["cliente_id"]}
+        source_client = find_client(db, row["cliente_id"])
+        client = find_client(db, target_id if target_id is not None else row["cliente_id"])
+        if not row.get("html"):
+            raise ApiError(400, "La landing original todavía no fue publicada.")
+        taken = {l["slug"] for l in db["landings"] if l["cliente_id"] == client["id"]}
         n = 1
         while True:
             nombre = row["nombre"] + (" (copia)" if n == 1 else " (copia %d)" % n)
@@ -2429,8 +2433,26 @@ def duplicate_landing(landing_id):
                 break
             n += 1
         html = re.sub(r"<title>.*?</title>", lambda m: "<title>" + escape(nombre) + "</title>", row["html"], count=1, flags=re.S)
+        if client["id"] != source_client["id"]:
+            # No se copian medición, aliases, historial ni estado de publicación del negocio anterior.
+            # El plan del destino prevalece; el de origen solo sirve como propuesta inicial del borrador.
+            content = {"cliente_id": client["id"], "nombre": nombre, "html": html,
+                       "items": row.get("items") or [], "estilo": row.get("estilo") or "",
+                       "ignorados": row.get("ignorados") or [], "descripcion": row.get("descripcion") or "",
+                       "animacion": row.get("animacion") or "",
+                       "plan_id": client.get("plan") or row.get("plan_id") or source_client.get("plan")}
+        else:
+            content = None
+    if content is not None:
+        # La revisión humana permite adaptar marca, contactos e imágenes antes de publicar.
+        return draft_workflow.save(sys.modules[__name__], content)
+    with store("clientes", "landings") as db:
+        row = find_landing(db, landing_id)
+        client = find_client(db, row["cliente_id"])
         stamp = now_ms()
         copy = json.loads(json.dumps(row))
+        for key in ("rutas_anteriores", "medicion", "ejemplo_orden", "borrador_estado", "borrador_modulos"):
+            copy.pop(key, None)
         copy.update(id=next_id(db["landings"]), nombre=nombre, slug=slug, html=html, ejemplo=False, creado=stamp, actualizado=stamp)
         db["landings"].append(copy)
     render_landing(copy, client)
@@ -4317,7 +4339,12 @@ class Handler(SimpleHTTPRequestHandler):
                 delete_landing(ident)
                 return {"ok": True}
         if name == "duplicate" and method == "POST":
-            return duplicate_landing(ident)
+            data = self.read_json() if int_value(self.headers.get("Content-Length"), 0) else {}
+            target_id = data.get("cliente_id")
+            if "cliente_id" in data:
+                if type(target_id) is not int or target_id <= 0:
+                    raise ApiError(400, "Elegí un cliente válido.")
+            return duplicate_landing(ident, target_id)
         if name == "versiones" and method == "GET":
             stamp = (query.get("fecha") or [None])[0]
             return list_versions(ident, int_value(stamp, None, "La fecha de la versión no es válida.") if stamp else None)
