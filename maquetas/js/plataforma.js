@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var OFFLINE = "El panel no responde. Abrí la Terminal en Lanzate_modulos y corré: python3 server.py";
+  var OFFLINE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "El panel local no responde. Abrí la Terminal en Lanzate_modulos y corré: python3 server.py" : "El panel no responde. Revisá tu conexión o volvé a intentar en unos minutos.";
 
   /* Navegación operativa: cliente primero, después constructor, sin duplicar enlaces. */
   (function arrangeNavigation() {
@@ -619,6 +619,7 @@
         items(el("[data-manual-errors]"), qa.errores.map(function (x) { return "Corregir: " + x; }));
         items(el("[data-manual-warnings]"), qa.advertencias);
         el("[data-manual-download]").textContent = qa.exportacion_aprobada ? "Descargar HTML aprobado" : "Descargar HTML";
+        el("[data-manual-download]").href = path + "/fuente" + (qa.exportacion_aprobada ? "?aprobada_revision=" + encodeURIComponent(qa.revision) : "");
         if (!frame.hidden) frame.src = path + "/fuente/vista?revision=" + encodeURIComponent(revision);
       }).catch(function (err) {
         latest = null; revision = null; note.textContent = err.message;

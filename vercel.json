@@ -171,6 +171,21 @@
   ],
   "redirects": [
     {
+      "source": "/crea-tu-web",
+      "destination": "/funnel/",
+      "permanent": false
+    },
+    {
+      "source": "/crea-tu-web/",
+      "destination": "/funnel/",
+      "permanent": false
+    },
+    {
+      "source": "/dashboard/briefs.html",
+      "destination": "/maquetas/briefs.html",
+      "permanent": false
+    },
+    {
       "source": "/site_demo",
       "destination": "/site_demo/",
       "permanent": false

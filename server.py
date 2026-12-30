@@ -4217,7 +4217,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_body(200, raw, "text/html; charset=utf-8")
             return None
         if name == "fuente-manual" and method == "GET":
-            filename, raw = catalog_demos.download(sys.modules[__name__], ident)
+            approved = (query.get("aprobada_revision") or [None])[0]
+            if approved is not None:
+                filename, raw = manual_html.approved_download(sys.modules[__name__], ident, approved)
+            else:
+                filename, raw = catalog_demos.download(sys.modules[__name__], ident)
             self.extra_headers = tuple(self.extra_headers) + (
                 ("Content-Disposition", 'attachment; filename="' + filename + '"'),
                 ("X-Content-Type-Options", "nosniff"))

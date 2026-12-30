@@ -164,3 +164,10 @@ def preview(s, landing_id):
     for node in doc.xpath("//meta[translate(@http-equiv,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')='refresh']"):
         node.getparent().remove(node)
     return s.html_dom.tostring(doc, method="html", encoding="utf-8", doctype="<!doctype html>")
+
+
+def approved_download(s, landing_id, revision):
+    row, draft = load(s, landing_id)
+    if str(draft["revision"]) != revision or draft.get("estado") != "aprobado" or draft.get("aprobada_revision") != draft["revision"]:
+        raise s.ApiError(409, "La versión aprobada cambió. Actualizá el control de calidad.")
+    return row["slug"] + ".html", draft["contenido"]["html"].encode("utf-8")
