@@ -149,7 +149,7 @@ def content_warnings(s, html, client):
 
 def quality_errors(s, landing_id, draft):
     if draft.get("manual_html"):
-        return ["Referencia HTML privada: descargá y adaptá el código antes de crear una landing revisable."]
+        return s.manual_html.analyze(s, draft)["errores"]
     content = draft["contenido"]
     with s.store("clientes", "landings", save=False) as db:
         row = s.find_landing(db, landing_id)
@@ -191,7 +191,7 @@ def move(s, landing_id, action, data):
     if not draft:
         raise s.ApiError(404, "No hay borrador para revisar.")
     if draft.get("manual_html"):
-        raise s.ApiError(409, "La referencia HTML no se publica desde el constructor de módulos.")
+        return s.manual_html.move(s, landing_id, action, data)
     if not isinstance(data, dict) or data.get("revision") != draft.get("revision"):
         raise s.ApiError(409, "El borrador cambió; recargá para continuar.")
     if action == "revision" and draft["estado"] == "borrador":
@@ -256,6 +256,8 @@ def qa_summary(s, landing_id):
     draft = read(s, landing_id)
     if not draft:
         raise s.ApiError(404, "Guardá un borrador antes de analizarlo.")
+    if draft.get("manual_html"):
+        return s.manual_html.qa(s, landing_id)
     content = draft["contenido"]
     errors = quality_errors(s, landing_id, draft)
     sections = len(s.content_sections(content.get("items") or []))

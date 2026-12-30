@@ -602,6 +602,59 @@ class ApiTest(unittest.TestCase):
                 self.team.call("DELETE", "/api/landings/%d" % copy["id"])
             self.team.call("DELETE", "/api/clientes/%d" % client["id"])
 
+
+    def test_manual_html_upload_review_and_export(self):
+        anon = Client(self.base, "10.0.8.19")
+        source = '<!doctype html><html lang="es"><head><title>Web QA</title><meta name="description" content="Una descripción de prueba."><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main><h1>Negocio QA</h1><p>Contenido revisado.</p></main></body></html>'
+        status, client = self.team.call("POST", "/api/clientes", {"nombre": "HTML a medida QA", "tipo_cliente": "demo"})
+        self.assertEqual(status, 200, client)
+        copy = None
+        try:
+            payload = {"cliente_id": client["id"], "nombre": "Web propia", "html": source}
+            self.assertEqual(anon.call("POST", "/api/landings/manual", payload)[0], 401)
+            self.assertEqual(self.team.call("POST", "/api/landings/manual", dict(payload, html="<p>incompleto</p>"))[0], 400)
+            status, copy = self.team.call("POST", "/api/landings/manual", payload)
+            self.assertEqual(status, 200, copy)
+            self.assertTrue(copy["manual_html"])
+            self.assertFalse(copy["publicada"])
+            self.assertEqual(self.team.call("POST", "/api/landings/manual", payload)[0], 409)
+            path = "/api/landings/%d" % copy["id"]
+            self.assertEqual(anon.call("GET", path + "/fuente/vista", raw=True)[0], 401)
+            request = urllib.request.Request(self.base + path + "/fuente/vista", headers={"Cookie": "; ".join("%s=%s" % kv for kv in self.team.cookies.items()), "X-Real-IP": self.team.ip})
+            with urllib.request.urlopen(request, timeout=30) as resp:
+                self.assertEqual(resp.status, 200)
+                csp = resp.headers.get("Content-Security-Policy", "")
+                self.assertIn("sandbox allow-scripts;", csp)
+                self.assertNotIn("allow-same-origin", csp)
+                self.assertIn("connect-src 'none'", csp)
+                self.assertIn(b"Negocio QA", resp.read())
+            status, qa = self.team.call("GET", path + "/fuente/qa")
+            self.assertEqual(status, 200, qa)
+            self.assertTrue(qa["apto_para_revision"], qa)
+            rev = qa["revision"]
+            self.assertEqual(self.team.call("POST", path + "/revision", {"revision": rev})[0], 200)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev})[0], 409)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True})[0], 200)
+            self.assertTrue(self.team.call("GET", path + "/fuente/qa")[1]["exportacion_aprobada"])
+            self.assertEqual(self.team.call("GET", path + "/fuente", raw=True), (200, source.encode("utf-8")))
+            self.assertEqual(self.team.call("POST", path + "/publicar", {"revision": rev})[0], 409)
+            self.assertIsNone(sim.repo_file("repositorio-modulos", "l/%s/%s/index.html" % (client["slug"], copy["slug"])))
+            self.assertEqual(self.team.call("PUT", path + "/fuente", {"revision": rev - 1, "html": source})[0], 409)
+            bad = source.replace("<p>Contenido revisado.</p>", '<img src="foto.jpg">')
+            status, saved = self.team.call("PUT", path + "/fuente", {"revision": rev, "html": bad})
+            self.assertEqual(status, 200, saved)
+            self.assertEqual(saved["borrador_estado"], "borrador")
+            status, qa = self.team.call("GET", path + "/fuente/qa")
+            self.assertEqual(status, 200, qa)
+            self.assertFalse(qa["exportacion_aprobada"])
+            self.assertFalse(qa["apto_para_revision"])
+            self.assertTrue(any("alt" in item for item in qa["errores"]))
+            self.assertEqual(self.team.call("POST", path + "/revision", {"revision": qa["revision"]})[0], 400)
+        finally:
+            if copy and "id" in copy:
+                self.team.call("DELETE", "/api/landings/%d" % copy["id"])
+            self.team.call("DELETE", "/api/clientes/%d" % client["id"])
+
     def test_duplicate_to_another_client_creates_private_draft(self):
         status, target = self.team.call("POST", "/api/clientes", {
             "nombre": "Destino de copia QA", "tipo_cliente": "demo"})

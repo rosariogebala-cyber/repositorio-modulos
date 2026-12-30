@@ -567,6 +567,136 @@
   }
 
   /* Fila de landing con acciones */
+  function manualFile(input) {
+    var file = input.files && input.files[0];
+    if (!file) return Promise.reject(new Error("Elegí un archivo HTML."));
+    if (file.size > 2000000) return Promise.reject(new Error("El archivo debe pesar como máximo 2 MB."));
+    if (!/\.html?$/i.test(file.name)) return Promise.reject(new Error("Elegí un archivo .html o .htm."));
+    return file.text();
+  }
+
+  function showManualEditor(lp, opts) {
+    var path = "/api/landings/" + lp.id;
+    var dialog = document.createElement("dialog");
+    dialog.className = "lb-dialog lz-manual-dialog";
+    dialog.setAttribute("aria-labelledby", "lzManualTitle");
+    dialog.innerHTML = '<div class="lz-manual-body"><header class="lz-manual-head"><h2 id="lzManualTitle">' + esc(lp.nombre) + '</h2>' +
+      '<button class="btn-nx-outline btn-sm" type="button" data-manual-close>Cerrar</button></header>' +
+      '<p class="lz-note">Editá el HTML con tu IA, subí la nueva versión y revisala acá. La aprobación habilita su exportación, no la publicación en el dominio del panel.</p>' +
+      '<form data-manual-form class="lz-manual-form"><label for="lzManualFile">Versión HTML adaptada (máximo 2 MB)</label>' +
+      '<input id="lzManualFile" class="lb-input" type="file" accept=".html,.htm,text/html" required>' +
+      '<button class="btn-nx" type="submit">Guardar HTML privado</button></form>' +
+      '<div class="lz-manual-actions"><a class="btn-nx-outline btn-sm" href="' + path + '/fuente" download data-manual-download>Descargar HTML</a>' +
+      '<button type="button" class="btn-nx-outline btn-sm" data-manual-preview>Ver vista previa aislada</button>' +
+      '<button type="button" class="btn-nx-outline btn-sm" data-manual-reload>Actualizar control</button></div>' +
+      '<iframe class="lz-manual-preview" title="Vista previa aislada del HTML" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>' +
+      '<p class="lz-note">En la vista privada, formularios y conexiones fetch/XHR están bloqueados; los recursos externos no autorizados pueden no mostrarse.</p>' +
+      '<section aria-labelledby="lzManualCheck"><h3 id="lzManualCheck">Control de calidad</h3>' +
+      '<p data-manual-stage role="status"></p><ul data-manual-errors></ul><ul data-manual-warnings></ul></section>' +
+      '<div class="lz-manual-actions"><button type="button" class="btn-nx-outline btn-sm" data-manual-review disabled>Enviar a revisión</button>' +
+      '<button type="button" class="btn-nx btn-sm" data-manual-approve disabled>Aprobar para exportación</button></div>' +
+      '<p role="status" aria-live="polite" data-manual-msg></p></div>';
+    document.body.appendChild(dialog);
+    var el = function (sel) { return dialog.querySelector(sel); };
+    var form = el("[data-manual-form]"), file = el("#lzManualFile"), frame = el("iframe");
+    var review = el("[data-manual-review]"), approve = el("[data-manual-approve]");
+    var stage = el("[data-manual-stage]"), note = el("[data-manual-msg]");
+    var revision = null, busy = false, latest = null, changed = false;
+    function controls() {
+      form.querySelector("button").disabled = busy || revision === null;
+      review.disabled = busy || !latest || !latest.apto_para_revision || latest.estado !== "borrador";
+      approve.disabled = busy || !latest || !latest.apto_para_revision || latest.estado !== "revision";
+      el("[data-manual-reload]").disabled = busy;
+    }
+    function items(container, values) {
+      container.replaceChildren();
+      (values || []).forEach(function (value) { var li = document.createElement("li"); li.textContent = value; container.appendChild(li); });
+    }
+    function refresh() {
+      return api("GET", path + "/fuente/qa").then(function (qa) {
+        latest = qa; revision = qa.revision;
+        stage.textContent = ({borrador: "Borrador privado", revision: "En revisión humana", aprobado: "Aprobado para exportación"})[qa.estado] || qa.estado;
+        items(el("[data-manual-errors]"), qa.errores.map(function (x) { return "Corregir: " + x; }));
+        items(el("[data-manual-warnings]"), qa.advertencias);
+        el("[data-manual-download]").textContent = qa.exportacion_aprobada ? "Descargar HTML aprobado" : "Descargar HTML";
+        if (!frame.hidden) frame.src = path + "/fuente/vista?revision=" + encodeURIComponent(revision);
+      }).catch(function (err) {
+        latest = null; revision = null; note.textContent = err.message;
+      }).finally(controls);
+    }
+    function run(action) {
+      if (busy || revision === null) return;
+      busy = true; controls(); note.textContent = "Procesando…";
+      Promise.resolve().then(action).then(function () {
+        changed = true; note.textContent = "Cambios guardados.";
+        return refresh();
+      }).catch(function (err) { note.textContent = err.message; })
+        .finally(function () { busy = false; controls(); });
+    }
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      run(function () { return manualFile(file).then(function (html) {
+        return api("PUT", path + "/fuente", {html: html, revision: revision}).then(function () { file.value = ""; });
+      }); });
+    });
+    review.addEventListener("click", function () { run(function () { return api("POST", path + "/revision", {revision: revision}); }); });
+    approve.addEventListener("click", function () {
+      if (!window.confirm("¿Revisaste el contenido, los enlaces, los contactos, las imágenes, la accesibilidad y la vista móvil? La aprobación no publica nada.")) return;
+      run(function () { return api("POST", path + "/aprobar", {revision: revision, confirmado: true}); });
+    });
+    el("[data-manual-preview]").addEventListener("click", function () {
+      frame.hidden = !frame.hidden;
+      if (!frame.hidden) frame.src = path + "/fuente/vista?revision=" + encodeURIComponent(revision || "");
+      else frame.removeAttribute("src");
+      this.textContent = frame.hidden ? "Ver vista previa aislada" : "Ocultar vista previa";
+    });
+    el("[data-manual-reload]").addEventListener("click", refresh);
+    el("[data-manual-close]").addEventListener("click", function () { if (!busy) dialog.close(); });
+    dialog.addEventListener("cancel", function (e) { if (busy) e.preventDefault(); });
+    dialog.addEventListener("close", function () { dialog.remove(); if (changed && opts.onChange) opts.onChange(); });
+    dialog.showModal(); controls(); refresh();
+  }
+
+  function showManualCreate(clientId, opts) {
+    api("GET", "/api/clientes").then(function (clients) {
+      var dialog = document.createElement("dialog");
+      dialog.className = "lb-dialog lz-manual-dialog";
+      dialog.setAttribute("aria-labelledby", "lzManualNewTitle");
+      dialog.innerHTML = '<form class="lz-manual-body"><header class="lz-manual-head"><h2 id="lzManualNewTitle">Nueva web a medida</h2><button type="button" class="btn-nx-outline btn-sm" data-manual-close>Cancelar</button></header>' +
+        '<label for="lzManualClient">Cliente</label><select id="lzManualClient" class="lb-input" name="cliente" required><option value="">Elegí un cliente</option>' +
+        clients.map(function (c) { return '<option value="' + c.id + '">' + esc(c.nombre) + '</option>'; }).join("") + '</select>' +
+        '<label for="lzManualName">Nombre de la web</label><input id="lzManualName" class="lb-input" name="nombre" required maxlength="100">' +
+        '<label for="lzManualNewFile">HTML completo (máximo 2 MB)</label><input id="lzManualNewFile" class="lb-input" type="file" accept=".html,.htm,text/html" required>' +
+        '<p class="lz-note">Se guarda como borrador privado. Los recursos externos no autorizados se bloquean en la vista previa.</p>' +
+        '<button type="submit" class="btn-nx">Crear borrador HTML</button><p role="status" data-manual-msg></p></form>';
+      document.body.appendChild(dialog);
+      var form = dialog.querySelector("form"), submit = form.querySelector("[type=submit]");
+      form.elements.cliente.value = String(clientId || "");
+      dialog.querySelector("[data-manual-close]").addEventListener("click", function () { if (!submit.disabled) dialog.close(); });
+      dialog.addEventListener("cancel", function (e) { if (submit.disabled) e.preventDefault(); });
+      dialog.addEventListener("close", function () { dialog.remove(); });
+      form.addEventListener("submit", function (e) {
+        e.preventDefault(); if (submit.disabled) return;
+        submit.disabled = true;
+        manualFile(dialog.querySelector("#lzManualNewFile")).then(function (html) {
+          return api("POST", "/api/landings/manual", {cliente_id: Number(form.elements.cliente.value), nombre: form.elements.nombre.value.trim(), html: html});
+        }).then(function (saved) {
+          dialog.close(); if (opts.onChange) opts.onChange(); showManualEditor(saved, opts);
+        }).catch(function (err) { dialog.querySelector("[data-manual-msg]").textContent = err.message; submit.disabled = false; });
+      });
+      dialog.showModal();
+    }).catch(function (err) { if (opts.onMessage) opts.onMessage(err.message,"warn"); });
+  }
+
+  function addManualButton(anchor, clientId, opts) {
+    if (!anchor) return;
+    var button = document.createElement("button");
+    button.type = "button"; button.className = "btn-nx-outline lz-manual-new";
+    button.textContent = "Web a medida";
+    button.addEventListener("click", function () { showManualCreate(clientId(), opts); });
+    anchor.insertAdjacentElement("afterend", button);
+  }
+
   function landingRow(lp, opts) {
     opts = opts || {};
     var li = document.createElement("li");
@@ -582,7 +712,7 @@
         (lp.secciones_adicionales ? " · " + lp.secciones_adicionales + " adicionales" : ""));
     }
     if (!catalogDemo(lp) && !lp.manual_html) meta.push(lp.medicion && lp.medicion.incluida ? "Medición propia + avanzada" : "Medición propia");
-    if (lp.manual_html) meta.push("Referencia HTML privada · Adaptar antes de publicar");
+    if (lp.manual_html) meta.push("HTML privado · Revisión y exportación");
     var planWarn = lp.aviso_plan ? '<small><b class="pf-missing">Ampliación a revisar: ' + esc(lp.aviso_plan) + "</b></small>" : "";
     if (lp.borrador_estado && lp.borrador_estado !== "sin_borrador") {
       var stageText = { borrador: "Borrador pendiente", revision: "En revisión", aprobado: "Aprobado, sin publicar" };
@@ -608,7 +738,7 @@
       (lp.disponible ? "" : '<small><b class="pf-missing">Sin publicar</b></small>') + planWarn + "</span>" +
       '<span class="lb-saved-actions">' +
       (lp.disponible ? icon("a", 'href="' + esc(lp.url) + '" target="_blank" rel="noopener"', "bi-box-arrow-up-right", "Abrir") : "") +
-      (lp.manual_html ? icon("a", 'href="/api/landings/' + lp.id + '/fuente" download', "bi-download", "Descargar HTML privado") : catalogDemo(lp) ? "" : (opts.onEdit
+      (lp.manual_html ? icon("button", 'type="button" data-act="manual"', "bi-pencil-square", "Revisar HTML privado") : catalogDemo(lp) ? "" : (opts.onEdit
         ? icon("button", 'type="button" data-act="edit"', "bi-pencil", "Editar")
         : icon("a", 'href="constructor.html?landing=' + lp.id + '"', "bi-pencil", "Editar"))) +
       (catalogDemo(lp) || lp.manual_html ? "" : icon("button", 'type="button" data-act="example" aria-pressed="' + (lp.ejemplo ? "true" : "false") + '"', lp.ejemplo ? "bi-star-fill" : "bi-star", lp.ejemplo ? "Sacar de los ejemplos del sitio" : "Mostrar como ejemplo en el sitio")) +
@@ -616,7 +746,7 @@
       (catalogDemo(lp) || lp.manual_html ? "" : icon("button", 'type="button" data-act="editor"', "bi-chat-square-text", "Copiar link de pedido de cambios (portal del cliente)")) +
       (!catalogDemo(lp) && !lp.manual_html && lp.medicion && lp.medicion.incluida ? icon("button", 'type="button" data-act="tracking"', "bi-graph-up", "Configurar medición avanzada") : "") +
       (catalogDemo(lp) || lp.manual_html ? "" : icon("button", 'type="button" data-act="versions"', "bi-clock-history", "Versiones anteriores")) +
-      (lp.manual_html ? icon("a", 'href="' + esc(lp.referencia_url) + '" target="_blank" rel="noopener"', "bi-box-arrow-up-right", "Abrir referencia original") : icon("button", 'type="button" data-act="duplicate"', "bi-copy", "Duplicar para otro cliente")) +
+      (lp.manual_html ? (lp.referencia_url ? icon("a", 'href="' + esc(lp.referencia_url) + '" target="_blank" rel="noopener"', "bi-box-arrow-up-right", "Abrir referencia original") : "") : icon("button", 'type="button" data-act="duplicate"', "bi-copy", "Duplicar para otro cliente")) +
       (catalogDemo(lp) ? "" : icon("button", 'type="button" data-act="delete"', "bi-trash3", "Eliminar", " is-danger")) +
       "</span>";
     var thumb = li.querySelector(".lb-saved-thumb img");
@@ -632,6 +762,7 @@
       var act = btn.getAttribute("data-act");
       var report = opts.onMessage || function () {};
       if (act === "edit") opts.onEdit(lp);
+      if (act === "manual") showManualEditor(lp, opts);
       if (act === "example") {
         btn.disabled = true;
         api("PUT", "/api/landings/" + lp.id, { ejemplo: !lp.ejemplo }).then(function (saved) {
@@ -831,6 +962,7 @@
     var newLanding = document.querySelector("[data-pf-new-landing]");
     var countEl = document.querySelector("[data-pf-landings-count]");
     var freshKeys = {}; // contraseñas recién generadas: solo viven mientras esta página está abierta
+    addManualButton(newLanding, function () { return id; }, { onChange: load, onMessage: function (t, tone) { say(msg,t,tone); } });
 
     function row(icon, label, value) {
       return value ? '<div class="cf-row"><dt><i class="bi bi-' + icon + '" aria-hidden="true"></i>' + label + "</dt><dd>" + value + "</dd></div>" : "";
@@ -1373,6 +1505,7 @@
     }
     var params = new URLSearchParams(location.search);
     var preset = params.get("cliente") || "";
+    addManualButton(newLanding, function () { return select.value; }, { onChange: load, onMessage: function (t, tone) { say(msg,t,tone); } });
 
     function render() {
       var q = normalize(search.value.trim());

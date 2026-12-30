@@ -29,3 +29,17 @@
  .pf-filters .lb-seg{flex-wrap:wrap;max-width:100%}
  .pf-filters .lb-seg button{padding:8px}
 }
+
+.lz-manual-dialog{width:min(92vw,850px);max-width:850px;max-height:90dvh;padding:0;border-radius:16px;overflow:auto}
+.lz-manual-body{display:grid;gap:14px;padding:clamp(16px,3vw,28px)}
+.lz-manual-head,.lz-manual-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lz-manual-head h2{font-size:clamp(1.2rem,3vw,1.6rem);margin:0;overflow-wrap:anywhere}
+.lz-manual-form{display:grid;gap:8px;border:1px solid #dadbec;border-radius:12px;padding:16px}
+.lz-manual-body label{font-weight:600}
+.lz-manual-body input,.lz-manual-body select{min-width:0;max-width:100%}
+.lz-manual-preview{width:100%;height:min(52vh,460px);border:1px solid #dadbec;border-radius:8px;background:white}
+.lz-manual-body [hidden]{display:none!important}
+.lz-manual-body ul:empty{display:none}
+.lz-manual-body [data-manual-errors]{color:#a22626}
+.lz-manual-new{white-space:nowrap}
+@media(max-width:480px){.lz-manual-dialog{width:96vw}.lz-manual-actions>*{flex:1 1 auto}.lz-manual-head h2{flex:1 1 100%}}

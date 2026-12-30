@@ -22,6 +22,7 @@ import brand_manual
 import client_management
 import studio_panel
 import catalog_demos
+import manual_html
 import secrets
 import hashlib
 import hmac
@@ -90,6 +91,9 @@ ROUTES = [
     (re.compile(r"^/api/catalogo/demos$"), "catalogo-demos"),
     (re.compile(r"^/api/propuestas/usar$"), "propuesta-usar"),
     (re.compile(r"^/api/demos/usar$"), "demo-usar"),
+    (re.compile(r"^/api/landings/manual$"), "manual-nuevo"),
+    (re.compile(r"^/api/landings/(\d+)/fuente/vista$"), "fuente-vista"),
+    (re.compile(r"^/api/landings/(\d+)/fuente/qa$"), "fuente-qa"),
     (re.compile(r"^/api/landings/(\d+)/fuente$"), "fuente-manual"),
     (re.compile(r"^/api/borradores$"), "borradores"),
     (re.compile(r"^/api/landings/(\d+)/borrador/vista$"), "borrador-vista"),
@@ -4203,6 +4207,15 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ApiError(401, "Ingresá a tu portal.")
             self.send_body(200, portal_data_js(client).encode("utf-8"), "text/javascript; charset=utf-8")
             return None
+        if name == "fuente-vista" and method == "GET":
+            raw = manual_html.preview(sys.modules[__name__], ident)
+            self.extra_headers = tuple(self.extra_headers) + (
+                ("Content-Security-Policy", manual_html.PREVIEW_CSP),
+                ("Referrer-Policy", "no-referrer"),
+                ("X-Content-Type-Options", "nosniff"),
+                ("X-Robots-Tag", "noindex, nofollow"))
+            self.send_body(200, raw, "text/html; charset=utf-8")
+            return None
         if name == "fuente-manual" and method == "GET":
             filename, raw = catalog_demos.download(sys.modules[__name__], ident)
             self.extra_headers = tuple(self.extra_headers) + (
@@ -4355,6 +4368,12 @@ class Handler(SimpleHTTPRequestHandler):
             if method == "DELETE":
                 delete_client(ident)
                 return {"ok": True}
+        if name == "manual-nuevo" and method == "POST":
+            return manual_html.create(sys.modules[__name__], self.read_json())
+        if name == "fuente-manual" and method == "PUT":
+            return manual_html.save(sys.modules[__name__], ident, self.read_json())
+        if name == "fuente-qa" and method == "GET":
+            return manual_html.qa(sys.modules[__name__], ident)
         if name == "catalogo-demos" and method == "GET":
             return catalog_demos.list_entries(ROOT)
         if name in ("propuesta-usar", "demo-usar") and method == "POST":
