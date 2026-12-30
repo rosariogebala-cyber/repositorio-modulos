@@ -23,6 +23,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm install --no-save --package-lock=false playwright@1.56.1
       - run: npx playwright install --with-deps chromium
+      - run: python scripts/test-commercial-proposal.py
+      - run: python scripts/test-client-reset.py
       - run: python scripts/test-browser-rc.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -32,3 +34,4 @@ jobs:
             manual-release-report.json
             manual-release-*.png
           if-no-files-found: warn
+

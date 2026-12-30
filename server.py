@@ -1832,6 +1832,11 @@ def find_client(db, client_id):
     raise ApiError(404, "El cliente no existe")
 
 
+def is_brief_prospect(row):
+    # Una ficha importada de un brief real sigue fuera de la cartera hasta confirmar.
+    return client_type(row) == "demo" and bool(row.get("brief_id"))
+
+
 def client_dict(row, count=None, with_password=True):
     data = {k: v for k, v in row.items() if k != "portal"}
     access = row.get("portal") or {}
@@ -1840,6 +1845,7 @@ def client_dict(row, count=None, with_password=True):
     data["portal_clave"] = ""
     data["pidio_clave"] = access.get("pidio_clave") or 0
     data["tipo_cliente"] = client_type(row)
+    data["es_prospecto"] = is_brief_prospect(row)
     data["logo_url"] = logo_ref(row)
     data["carpeta"] = "/l/" + row["slug"] + "/"
     data["editor"] = editor_url(row)
@@ -2104,13 +2110,13 @@ def create_client(data):
     return client_dict(values, 0)
 
 
-def client_from_brief(brief_id):
+def client_from_brief(brief_id, confirmar=False):
     """Vincula el ID de Studio a una sola ficha privada, incluso si se reintenta el pedido."""
     if not isinstance(brief_id, str) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", brief_id):
         raise ApiError(400, "El ID del brief no es válido.")
     with store("clientes", save=False) as db:
         existing = next((r for r in db["clientes"] if r.get("brief_id") == brief_id), None)
-        if existing:
+        if existing and (not confirmar or client_type(existing) == "real"):
             return client_dict(existing)
     try:
         brief = studio_panel.find_brief(brief_id)
@@ -2118,6 +2124,8 @@ def client_from_brief(brief_id):
         raise ApiError(err.status, str(err)) from None
     if brief.get("status") == "archivado":
         raise ApiError(409, "El brief está archivado.")
+    if confirmar and brief.get("status") != "cliente":
+        raise ApiError(409, "Primero registrá la confirmación del cliente en el brief.")
     payload = brief.get("payload")
     if not isinstance(payload, dict):
         raise ApiError(502, "Studio devolvió un brief inválido.")
@@ -2135,6 +2143,8 @@ def client_from_brief(brief_id):
     with store("clientes") as db:
         existing = next((r for r in db["clientes"] if r.get("brief_id") == brief_id), None)
         if existing:
+            if confirmar and client_type(existing) == "demo":
+                existing.update(tipo_cliente="real", actualizado=now_ms())
             return client_dict(existing)
         values.update(brief_id=brief_id, slug=unique_client_slug(db, values["nombre"]),
                       id=next_client_id(db["clientes"]), logo="", plan="", plan_vence="",
@@ -4483,7 +4493,8 @@ class Handler(SimpleHTTPRequestHandler):
         if name == "gestion-movimientos" and method == "POST":
             return client_management.movement(sys.modules[__name__], ident, self.read_json())
         if name == "cliente-brief" and method == "POST":
-            return client_from_brief(self.read_json().get("id"))
+            body = self.read_json()
+            return client_from_brief(body.get("id"), confirmar=body.get("confirmar") is True)
         if name == "reinicio-clientes":
             if method == "GET":
                 return reset_clients()

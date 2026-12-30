@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $=s=>document.querySelector(s), labels={nuevo:"Nuevo brief",analisis:"En análisis",demo_pendiente:"Demo en desarrollo",demo_enviada:"Demo enviada",presupuesto:"Presupuesto enviado",negociacion:"Negociación",cliente:"Cliente confirmado",archivado:"Archivado"};
-let rows=[],selected="",next=null;
+let rows=[],selected=new URLSearchParams(location.search).get("brief")||"",next=null;
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function btn(text,cls,fn){const b=el("button",cls,text);b.type="button";b.addEventListener("click",fn);return b;}
 function date(v){try{return new Intl.DateTimeFormat("es-AR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Argentina/Buenos_Aires"}).format(new Date(v));}catch{return "—";}}
@@ -22,8 +22,12 @@ async function load(reset=true){
     if(response.ok){
       const clients=await response.json();
       if(Array.isArray(clients)){
-        const linked=new Map(clients.filter(c=>c.brief_id).map(c=>[c.brief_id,c.id]));
-        for(const r of rows)if(linked.has(r.id))r.cliente_id=linked.get(r.id);
+        const linked=new Map(clients.filter(c=>c.brief_id).map(c=>[c.brief_id,c]));
+        for(const r of rows){
+          const client=linked.get(r.id);
+          r.cliente_id=client?.id||null;
+          r.cliente_tipo=client?.tipo_cliente||null;
+        }
       }
     }
   }catch{/* Los briefs siguen disponibles aunque Clientes no responda. */}
@@ -185,6 +189,13 @@ function handoff(r){
     designRequest(p)
   ].join("\n");
 }
+async function linkClient(r,confirmar=false){
+  const response=await fetch("/api/clientes/brief",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:r.id,confirmar})});
+  const client=await response.json();
+  if(!response.ok)throw Error(client.error||"No se pudo vincular la ficha.");
+  r.cliente_id=client.id;r.cliente_tipo=client.tipo_cliente;
+  return client;
+}
 async function pickLandingForBrief(r){
   try{
     const [saved, catalog]=await Promise.all([
@@ -198,7 +209,7 @@ async function pickLandingForBrief(r){
     if(raw===null)return;
     const lp=landings[Number(raw)-1];
     if(!lp)throw Error("pick");
-    const client=await fetch("/api/clientes/brief",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:r.id})}).then(async x=>{const data=await x.json();if(!x.ok)throw Error(data.error||"cliente");return data;});
+    const client=await linkClient(r,r.status==="cliente");
     const copy=lp.origen==="propuesta"
       ? await fetch("/api/propuestas/usar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({archivo:lp.archivo,cliente_id:client.id,nombre:lp.nombre})}).then(async x=>{const data=await x.json();if(!x.ok)throw Error(data.error||"copy");return data;})
       : lp.origen==="demo"
@@ -251,32 +262,41 @@ function renderDetail(){
     const changes={id:r.id,expected_updated_at:r.updated_at,status:status.value,internal_notes:notes.value,demo_url:url.value.trim()};
     let updated;
     const saved=await api("PUT",changes);
-    updated=saved.brief;
+    updated={...saved.brief,cliente_id:r.cliente_id,cliente_tipo:r.cliente_tipo};
+    let syncNotice="";
+    if(updated.status==="cliente"){
+      try { await linkClient(updated,true);syncNotice="Confirmación registrada: la ficha ya está en Clientes reales."; }
+      catch(err){syncNotice="Estado guardado en el brief. Falta sincronizar la ficha: "+err.message;}
+    }
     rows=rows.map(x=>x.id===updated.id?updated:x);render();
     const notice=$("#detail .crm-notice");
-    if(saved.aviso)notice.textContent=saved.aviso;
-    else if(saved.cliente)notice.textContent="Cambios guardados. "+saved.cliente.nombre+" ya está en Clientes.";
-    else notice.textContent="Cambios guardados.";
+    notice.textContent=syncNotice||saved.aviso||"Cambios guardados.";
   }catch(err){message.textContent=err.message==="link"?"Ingresá una URL HTTPS válida.":err.message==="conflict"?"Otro usuario cambió la ficha. Actualizá la lista antes de editar.":"No se pudo guardar. Reintentá.";save.disabled=false;}});
   d.append(form);
-  if(r.cliente_id||r.status==="cliente"){
-    const link=el("p","");
-    const a=el("a","",r.cliente_id?"Abrir ficha en Clientes":"Ver en Clientes");
-    a.href=r.cliente_id?"cliente.html?id="+r.cliente_id:"clientes.html";
-    link.append(a);d.append(link);
-  }
-  if(!r.cliente_id&&r.status!=="archivado"){
+  if(r.status!=="archivado"){
+    const box=el("div","crm-plan");
+    box.append(el("h3","","Propuesta comercial a medida"),
+      el("p","",r.status==="cliente"?"La ficha conserva el presupuesto y el historial de la negociación.":"Prepará el presupuesto desde una ficha de prospecto, sin incorporarlo todavía a la cartera de clientes reales."));
     const feedback=el("p","");feedback.setAttribute("role","status");
-    const add=btn("Crear ficha en Clientes","btn btn-ghost",async()=>{
-      add.disabled=true;feedback.textContent="Vinculando ficha…";
+    const quote=btn(r.cliente_id?"Abrir presupuesto":"Preparar presupuesto","btn btn-lime",async()=>{
+      quote.disabled=true;feedback.textContent="Abriendo ficha privada…";
       try{
-        const response=await fetch("/api/clientes/brief",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:r.id})});
-        const client=await response.json();
-        if(!response.ok)throw Error(client.error||"No se pudo vincular.");
-        r.cliente_id=client.id;renderDetail();
-      }catch(err){feedback.textContent=err.message;add.disabled=false;}
+        const client=await linkClient(r,r.status==="cliente");
+        location.href="cliente.html?id="+encodeURIComponent(client.id)+"#gcProposalTitle";
+      }catch(err){feedback.textContent=err.message;quote.disabled=false;}
     });
-    d.append(add,feedback);
+    const controls=el("div","brief-export-actions");controls.append(quote);
+    if(r.cliente_id){
+      const a=el("a","btn btn-ghost","Abrir ficha");a.href="cliente.html?id="+encodeURIComponent(r.cliente_id);controls.append(a);
+    }
+    if(r.status==="cliente"&&r.cliente_tipo!=="real"){
+      const sync=btn("Sincronizar cliente confirmado","btn btn-ghost",async()=>{
+        sync.disabled=true;feedback.textContent="Sincronizando…";
+        try{await linkClient(r,true);renderDetail();}
+        catch(err){feedback.textContent=err.message;sync.disabled=false;}
+      });controls.append(sync);
+    }
+    box.append(controls,feedback);d.append(box);
   }
   const use=btn("Usar una landing o demo","btn btn-ghost",()=>pickLandingForBrief(r));
   if(r.status!=="archivado")d.append(use);

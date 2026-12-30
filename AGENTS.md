@@ -1,0 +1,5 @@
+# Lánzate Studio — reglas del proyecto
+
+- Conservar las dos páginas comerciales originales: Studio en `https://www.lanzate.com.ar/` (Email, Maquetado Web y Ads) y Negocios en `https://www.lanzate.com.ar/negocios/` (cohete y hero animado, ondas y gráfica original). No modificar su identidad visual, header, hero, animaciones ni recursos gráficos sin autorización expresa de Rosario. Las mejoras internas del panel no autorizan cambiar estas páginas; comprobar que siguen iguales antes y después del despliegue. No cambiar los alias raíz para publicar el panel.
+- Las webs para clientes son a medida: un solo modelo comercial, header y hero originales por marca, interacción con propósito y componentes interiores reutilizables. No fijar precios no acordados; las funciones complejas se analizan y cotizan aparte.
+- No crear clientes de producción ni enviar notificaciones o presupuestos ficticios para pruebas. Usar fixtures aisladas. Los prospectos provenientes de briefs pueden presupuestarse, pero no cuentan como clientes confirmados ni generan cobros automáticamente.

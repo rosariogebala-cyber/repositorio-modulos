@@ -96,5 +96,15 @@
     if (navigator.clipboard) navigator.clipboard.writeText(lines.join("\n")).then(function () { notify("Presupuesto copiado. Revisalo antes de compartirlo."); }).catch(function () { window.prompt("Copiá el presupuesto:", lines.join("\n")); });
     else window.prompt("Copiá el presupuesto:", lines.join("\n"));
   });
+  window.Lanzate.api("GET","/api/clientes/"+id).then(function(client){
+    if(client.es_prospecto && client.brief_id){
+      root.querySelector("[data-proposal-prospect]").hidden=false;
+      root.querySelector("[data-proposal-brief]").href="briefs.html?brief="+encodeURIComponent(client.brief_id);
+      // La ficha todavía no tiene contrato ni cobros: no mostrar controles inaplicables.
+      ["[data-gc-360]","[data-gc-profile]"].forEach(function(selector){
+        var section=document.querySelector(selector);if(section)section.hidden=true;
+      });
+    }
+  }).catch(function(){});
   run("GET", undefined, null, "Propuestas actualizadas.");
 })();

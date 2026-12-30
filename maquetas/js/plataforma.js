@@ -512,7 +512,7 @@
         dialog.className = "lb-dialog pf-form-dialog";
         dialog.setAttribute("aria-labelledby", "lzDupTitle");
         var clientOpts = clients.map(function (c) {
-          return '<option value="c:' + c.id + '">' + esc(c.nombre) + " · " + (c.tipo_cliente === "demo" ? "Demo" : "Real") + "</option>";
+          return '<option value="c:' + c.id + '">' + esc(c.nombre) + " · " + (c.es_prospecto ? "Prospecto" : c.tipo_cliente === "demo" ? "Demo" : "Real") + "</option>";
         }).join("");
         var briefOpts = briefs.filter(function (b) { return b.status !== "archivado"; }).map(function (b) {
           return '<option value="b:' + esc(b.id) + '">' + esc((b.payload && b.payload.business) || "Brief") + "</option>";
@@ -945,7 +945,7 @@
           (c.telefono ? '<li><i class="bi bi-telephone"></i>' + esc(c.telefono) + "</li>" : "") +
           (!c.contacto && !c.email && !c.telefono ? '<li class="is-muted"><i class="bi bi-info-circle"></i>Sin datos de contacto</li>' : "") +
           "</ul>" +
-          '<div class="pf-client-foot"><span class="lb-badge">' + plural(c.landings, "landing", "landings") + " · " + (c.tipo_cliente === "demo" ? "Demo" : "Real") + (c.plan ? " · " + esc(planName(c.plan)) : "") + "</span>" +
+          '<div class="pf-client-foot"><span class="lb-badge">' + plural(c.landings, "landing", "landings") + " · " + (c.es_prospecto ? "Prospecto" : c.tipo_cliente === "demo" ? "Demo" : "Real") + (c.plan ? " · " + esc(planName(c.plan)) : "") + "</span>" +
           '<span class="pf-client-actions">' +
           '<a class="lb-act" href="cliente.html?id=' + c.id + '">Ver ficha <i class="bi bi-arrow-right"></i></a></span></div>';
         grid.appendChild(art);
@@ -1281,8 +1281,8 @@
               "<h2>" + esc(c.nombre) + "</h2>" +
               '<p class="cf-hero-meta">' + status(c) +
                 '<span class="cf-pill' + (plan ? " is-plan" : "") + '"><i class="bi bi-stars" aria-hidden="true"></i> ' + esc(plan ? "Plan " + plan.nombre : "A medida") + "</span>" +
-                '<span class="cf-pill"><i class="bi bi-' + (c.tipo_cliente === "demo" ? "easel" : "patch-check") + '" aria-hidden="true"></i> ' + (c.tipo_cliente === "demo" ? "Demo" : "Cliente real") + "</span>" +
-                (since ? '<span class="cf-since">Cliente desde ' + esc(since) + "</span>" : "") +
+                '<span class="cf-pill"><i class="bi bi-' + (c.tipo_cliente === "demo" ? "easel" : "patch-check") + '" aria-hidden="true"></i> ' + (c.es_prospecto ? "Prospecto · brief" : c.tipo_cliente === "demo" ? "Demo" : "Cliente real") + "</span>" +
+                (since ? '<span class="cf-since">' + (c.es_prospecto ? 'Brief desde ' : 'Cliente desde ') + esc(since) + "</span>" : "") +
               "</p>" +
             "</div>" +
           "</div>" +

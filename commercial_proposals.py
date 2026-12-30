@@ -9,8 +9,9 @@ def path(client_id):
 
 def verify_client(s, client_id):
     with s.store("clientes", save=False) as db:
-        if s.client_type(s.find_client(db, client_id)) == "demo":
-            raise s.ApiError(400, "Las demos no tienen presupuestos comerciales.")
+        client = s.find_client(db, client_id)
+        if s.client_type(client) == "demo" and not s.is_brief_prospect(client):
+            raise s.ApiError(400, "Las demos de catálogo no tienen presupuestos comerciales.")
 
 
 def load(s, client_id):
@@ -60,8 +61,9 @@ def mutate(s, client_id, payload, create=False):
         raise s.ApiError(400, "Propuesta incorrecta.")
     # Verificar cliente y datos dentro del mismo bloqueo de escritura. GitHub comprueba revisiones de archivos.
     with s.store("clientes", save=False) as db:
-        if s.client_type(s.find_client(db, client_id)) == "demo":
-            raise s.ApiError(400, "Las demos no tienen presupuestos comerciales.")
+        client = s.find_client(db, client_id)
+        if s.client_type(client) == "demo" and not s.is_brief_prospect(client):
+            raise s.ApiError(400, "Las demos de catálogo no tienen presupuestos comerciales.")
         state = load(s, client_id)
         if type(payload.get("revision")) is not int or payload["revision"] != state["revision"]:
             raise s.ApiError(409, "El presupuesto cambió. Actualizá antes de continuar.")
