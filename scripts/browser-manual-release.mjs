@@ -59,13 +59,41 @@ try {
       const zip = await fs.readFile(await download.path());
       assert.equal(zip.subarray(0,4).toString('hex'),'504b0304');
       assert.deepEqual(errors,[]);
+      // Registrar el alojamiento en la ficha real de QA, sin acceder a dominios externos.
+      const hostingPage = await context.newPage();
+      hostingPage.on('pageerror', e => errors.push(String(e)));
+      const profile = await hostingPage.goto(base.origin + '/maquetas/cliente.html?id=' + process.env.QA_CLIENT_ID);
+      assert.equal(profile.status(),200);
+      const hosting = hostingPage.locator('[data-hosting]');
+      const web = hosting.locator('[data-hosting-web]');
+      await web.locator('option').filter({hasText:'Web ficticia QA ' + width}).waitFor({state:'attached'});
+      await web.selectOption({label:'Web ficticia QA ' + width});
+      const hostForm = hosting.locator('[data-hosting-form]');
+      await hostForm.locator('[name=estado]').selectOption('publicada_externa');
+      await hostForm.locator('[name=proveedor]').selectOption('hostinger');
+      await hostForm.locator('[name=titular]').selectOption('cliente');
+      await hostForm.locator('[name=dominio]').fill('qa-negocio.com.ar');
+      await hostForm.locator('[name=url_publica]').fill('https://qa-negocio.com.ar/');
+      await hostForm.locator('[name=renovacion_dominio]').fill('2000-01-01');
+      await hostForm.locator('[name=fecha_publicacion]').fill('2000-01-01');
+      await hostForm.locator('[name=confirmado]').check();
+      await hostForm.getByRole('button',{name:'Guardar alojamiento'}).click();
+      await hosting.getByText('Registro guardado. No se modificó el alojamiento real.',{exact:true}).waitFor();
+      assert.equal(await hosting.locator('[data-hosting-link]').getAttribute('href'),'https://qa-negocio.com.ar/');
+      await hosting.locator('[data-hosting-summary]').scrollIntoViewIfNeeded();
+      assert.ok(await hosting.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Desborde horizontal de alojamiento');
+      await hostingPage.screenshot({path:'manual-release-hosting-'+width+'.png'});
       // Probar una edición real en el panel y verificar que no se pueda descargar el ZIP anterior.
       await editor.locator('input[type=file]').setInputFiles({name:'corregir.html',mimeType:'text/html',buffer:Buffer.from(source.replace('Versión estática de prueba.','Nueva versión.'))});
       await editor.getByRole('button',{name:'Guardar HTML privado'}).click();
       await editor.getByText('Aprobá la revisión para habilitar la descarga.',{exact:true}).waitFor();
       assert.equal(await el.isVisible(),false);
-      report.push({width, create:true, preview:true, approval:true, zip:true, approvalReset:true, horizontalOverflow:false});
-      console.log(width+'px: carga, preview, revisión, ZIP y edición verificados');
+      await hosting.getByRole('button',{name:'Actualizar',exact:true}).click();
+      await hosting.getByText(/Hay cambios posteriores a la versión externa registrada/).waitFor();
+      assert.deepEqual(errors,[]);
+      await hostingPage.close();
+      report.push({width, create:true, preview:true, approval:true, zip:true, hosting:true, approvalReset:true, horizontalOverflow:false});
+      console.log(width+'px: carga, preview, revisión, ZIP, alojamiento y edición verificados');
     } finally { await context.close(); }
   }
 } finally {
