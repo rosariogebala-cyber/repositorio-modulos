@@ -1,0 +1,68 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+
+const base = new URL(process.env.QA_BASE);
+assert.equal(base.hostname, '127.0.0.1');
+assert.equal(base.protocol, 'https:');
+const source = '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>QA manual</title><meta name="description" content="Web ficticia QA"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main><h1>Web ficticia QA</h1><p>Versión estática de prueba.</p></main></body></html>';
+const allowedStatic = new Set(['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net']);
+const browser = await chromium.launch();
+const report = [];
+try {
+  for (const width of [1440, 375]) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, acceptDownloads: true });
+    try {
+      await context.route('**/*', route => {
+        const u = new URL(route.request().url());
+        if (u.origin === base.origin || (u.protocol === 'https:' && allowedStatic.has(u.hostname) && route.request().method() === 'GET' && ['stylesheet','font'].includes(route.request().resourceType()))) return route.continue();
+        return route.abort();
+      });
+      await context.addCookies(Object.entries(JSON.parse(process.env.QA_COOKIES)).map(([name,value])=>({name,value,url:base.origin,httpOnly:true,secure:true})));
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', e => errors.push(String(e)));
+      page.on('dialog', d => d.accept());
+      const response = await page.goto(base.origin + '/maquetas/landings.html', {waitUntil:'domcontentloaded'});
+      assert.equal(response.status(), 200);
+      await page.getByRole('button', {name:'Web a medida',exact:true}).click();
+      const create = page.getByRole('dialog', {name:'Nueva web a medida'});
+      await create.locator('select[name=cliente]').selectOption(process.env.QA_CLIENT_ID);
+      await create.locator('input[name=nombre]').fill('Web ficticia QA ' + width);
+      await create.locator('input[type=file]').setInputFiles({name:'qa.html',mimeType:'text/html',buffer:Buffer.from(source)});
+      await create.getByRole('button', {name:'Crear borrador HTML'}).click();
+      const editor = page.getByRole('dialog', {name:'Web ficticia QA ' + width});
+      await editor.getByText('Aprobá la revisión para habilitar la descarga.',{exact:true}).waitFor();
+      assert.equal(await editor.locator('[data-manual-package]').isVisible(),false);
+      await editor.getByRole('button',{name:'Ver vista previa aislada'}).click();
+      await editor.frameLocator('iframe').getByRole('heading',{name:'Web ficticia QA'}).waitFor();
+      await editor.getByRole('button',{name:'Ocultar vista previa'}).click();
+      await editor.getByRole('button',{name:'Enviar a revisión'}).click();
+      await editor.getByRole('button',{name:'Aprobar para exportación'}).click();
+      await editor.getByText('Paquete listo para descargar.',{exact:true}).waitFor();
+      const el = editor.locator('[data-manual-package]');
+      await el.scrollIntoViewIfNeeded();
+      assert.ok(await el.isVisible());
+      assert.ok(await editor.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Desborde horizontal del diálogo');
+      const box = await editor.boundingBox();
+      assert.ok(box.x>=0 && box.x+box.width<=width+1,'Diálogo fuera de pantalla');
+      await page.screenshot({path:'manual-release-'+width+'.png'});
+      const [download] = await Promise.all([page.waitForEvent('download'),el.click()]);
+      assert.match(download.suggestedFilename(),/-publicacion\.zip$/);
+      assert.equal(await download.failure(), null);
+      const zip = await fs.readFile(await download.path());
+      assert.equal(zip.subarray(0,4).toString('hex'),'504b0304');
+      assert.deepEqual(errors,[]);
+      // Probar una edición real en el panel y verificar que no se pueda descargar el ZIP anterior.
+      await editor.locator('input[type=file]').setInputFiles({name:'corregir.html',mimeType:'text/html',buffer:Buffer.from(source.replace('Versión estática de prueba.','Nueva versión.'))});
+      await editor.getByRole('button',{name:'Guardar HTML privado'}).click();
+      await editor.getByText('Aprobá la revisión para habilitar la descarga.',{exact:true}).waitFor();
+      assert.equal(await el.isVisible(),false);
+      report.push({width, create:true, preview:true, approval:true, zip:true, approvalReset:true, horizontalOverflow:false});
+      console.log(width+'px: carga, preview, revisión, ZIP y edición verificados');
+    } finally { await context.close(); }
+  }
+} finally {
+  await browser.close();
+  await fs.writeFile('manual-release-report.json',JSON.stringify(report,null,2));
+}
