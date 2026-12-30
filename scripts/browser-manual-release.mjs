@@ -89,7 +89,14 @@ try {
       assert.ok(await hosting.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Desborde horizontal de alojamiento');
       await hostingPage.screenshot({path:'manual-release-hosting-'+width+'.png'});
       // Una propuesta comercial sin planes ni cobros automáticos.
-      const proposal = hostingPage.locator('[data-commercial-proposal]');
+      const quoteClientResponse = await context.request.post(base.origin + '/api/clientes',{data:{nombre:'Presupuesto QA '+width,tipo_cliente:'real'}});
+      assert.equal(quoteClientResponse.status(),200);
+      const quoteClient = await quoteClientResponse.json();
+      const quotePage = await context.newPage();
+      quotePage.on('pageerror', e => errors.push(String(e)));
+      quotePage.on('dialog', d => d.type() === 'confirm' ? d.accept() : d.dismiss());
+      await quotePage.goto(base.origin+'/maquetas/cliente.html?id='+quoteClient.id);
+      const proposal = quotePage.locator('[data-commercial-proposal]');
       await proposal.getByText('Propuestas actualizadas.',{exact:true}).waitFor();
       await proposal.locator('[data-proposal-select]').selectOption('');
       const quote = proposal.locator('[data-proposal-form]');
@@ -107,7 +114,8 @@ try {
       await proposal.getByText(/Aceptación registrada ·/).waitFor();
       assert.ok(await quote.locator('[name=inicial_centavos]').isDisabled());
       assert.ok(await proposal.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Desborde horizontal del presupuesto');
-      await hostingPage.screenshot({path:'manual-release-proposal-'+width+'.png'});
+      await quotePage.screenshot({path:'manual-release-proposal-'+width+'.png'});
+      await quotePage.close();
       // Probar una edición real en el panel y verificar que no se pueda descargar el ZIP anterior.
       await editor.locator('input[type=file]').setInputFiles({name:'corregir.html',mimeType:'text/html',buffer:Buffer.from(source.replace('Versión estática de prueba.','Nueva versión.'))});
       await editor.getByRole('button',{name:'Guardar HTML privado'}).click();
