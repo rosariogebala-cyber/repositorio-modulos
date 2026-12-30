@@ -85,6 +85,7 @@ ROUTES = [
     (re.compile(r"^/api/clientes/(\d+)/alojamientos$"), "alojamientos"),
     (re.compile(r"^/api/gestion/clientes/(\d+)$"), "gestion-cliente"),
     (re.compile(r"^/api/gestion/clientes/(\d+)/movimientos$"), "gestion-movimientos"),
+    (re.compile(r"^/api/clientes/reinicio$"), "reinicio-clientes"),
     (re.compile(r"^/api/clientes$"), "clientes"),
     (re.compile(r"^/api/clientes/brief$"), "cliente-brief"),
     (re.compile(r"^/api/clientes/(\d+)/plan$"), "plan"),
@@ -1086,7 +1087,7 @@ def record_visit(data, user_agent, ip=""):
     except (TypeError, ValueError):
         landing_id = 0
     landing = landing_owner(landing_id)
-    if not landing or not RECORD.available():
+    if not landing or landing.get("cliente_id") is None or not RECORD.available():
         return {"ok": True}
     day = time.strftime("%Y-%m-%d")
     if ip:
@@ -1109,8 +1110,8 @@ def record_lead(data, ip=""):
     except (TypeError, ValueError):
         landing_id = 0
     landing = landing_owner(landing_id)
-    if not landing:
-        raise ApiError(404, "La página no existe.")
+    if not landing or landing.get("cliente_id") is None:
+        raise ApiError(404, "La página no recibe consultas por el momento.")
     fields = data.get("datos") if isinstance(data.get("datos"), dict) else {}
     clean = {}
     for key, value in list(fields.items())[:20]:
@@ -1917,7 +1918,7 @@ def clean_client(data, previous=None):
 
 def unique_client_slug(db, nombre, exclude_id=0):
     base = slugify(nombre, "cliente")
-    taken = {c["slug"] for c in db["clientes"] if c["id"] != exclude_id}
+    taken = {c["slug"] for c in db["clientes"] if c["id"] != exclude_id} | set(client_reservations()["slugs"])
     slug, n = base, 2
     while slug in taken:
         slug, n = "%s-%d" % (base, n), n + 1
@@ -2010,6 +2011,61 @@ def remove_logo(slug):
             FILES.delete("modulos", path)
 
 
+def client_reservations():
+    raw = FILES.read("datos", "data/clientes-reservados.json")
+    return json.loads(raw.decode("utf-8")) if raw else {"max_id": 0, "slugs": []}
+
+
+def next_client_id(rows):
+    return max([client_reservations()["max_id"]] + [r["id"] for r in rows]) + 1
+
+
+def detached_owner(row):
+    """Solo metadatos de ruta y marca, nunca una cuenta de cliente ni credenciales."""
+    return {"id": None, "nombre": "Sin asignar", "slug": row["ruta_cliente"],
+            "tipo_cliente": row.get("tipo_cliente_archivado", "real"),
+            "logo": row.get("logo_archivado") or "", "actualizado": row.get("actualizado") or 0}
+
+
+def landing_client(db, row):
+    if row.get("cliente_id") is None and row.get("ruta_cliente"):
+        return detached_owner(row)
+    return find_client(db, row["cliente_id"])
+
+
+def reset_clients(payload=None):
+    """Elimina las cuentas activas, conservando las filas de landings y los archivos.
+    La confirmación depende del estado observado para evitar borrar altas nuevas.
+    """
+    with store("clientes", "landings", save=payload is not None) as db:
+        clients = {c["id"]: c for c in db["clientes"]}
+        fingerprint = hashlib.sha256(json.dumps(db, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+        result = {"clientes": len(clients), "landings": len(db["landings"]), "revision": fingerprint}
+        if payload is None:
+            return result
+        if not isinstance(payload, dict) or payload.get("confirmar") != "ELIMINAR CLIENTES":
+            raise ApiError(400, "Confirmá la eliminación de clientes.")
+        if payload.get("revision") != fingerprint:
+            raise ApiError(409, "Los datos cambiaron. Volvé a revisar el resumen.")
+        reserved = client_reservations()
+        reserved["max_id"] = max([reserved["max_id"]] + list(clients))
+        reserved["slugs"] = sorted(set(reserved["slugs"]) | {c["slug"] for c in clients.values()})
+        for row in db["landings"]:
+            if row.get("cliente_id") is None and row.get("ruta_cliente"):
+                continue
+            client = clients.get(row["cliente_id"])
+            if not client:
+                raise ApiError(409, "Hay una landing sin una ruta de origen válida. No se borró nada.")
+            row["ruta_cliente"] = client["slug"]
+            row["logo_archivado"] = client.get("logo") or ""
+            row["tipo_cliente_archivado"] = client_type(client)
+            row["cliente_id"] = None
+        # Los antiguos IDs y rutas no se reutilizan: evita accesos a archivos y estadísticas históricas.
+        FILES.write("datos", "data/clientes-reservados.json", json.dumps(reserved).encode("utf-8"))
+        db["clientes"].clear()
+    return {"ok": True, "clientes_eliminados": result["clientes"], "landings_conservadas": result["landings"]}
+
+
 def next_id(rows):
     return max([r["id"] for r in rows] or [0]) + 1
 
@@ -2037,7 +2093,7 @@ def create_client(data):
     values = clean_client(data)
     with store("clientes") as db:
         values["slug"] = unique_client_slug(db, values["nombre"])
-        values["id"] = next_id(db["clientes"])
+        values["id"] = next_client_id(db["clientes"])
         values["logo"] = write_logo(values["slug"], data["logo_data"]) if data.get("logo_data") else ""
         values["plan"] = values["plan_vence"] = ""
         values["creado"] = values["actualizado"] = now_ms()
@@ -2079,7 +2135,7 @@ def client_from_brief(brief_id):
         if existing:
             return client_dict(existing)
         values.update(brief_id=brief_id, slug=unique_client_slug(db, values["nombre"]),
-                      id=next_id(db["clientes"]), logo="", plan="", plan_vence="",
+                      id=next_client_id(db["clientes"]), logo="", plan="", plan_vence="",
                       creado=now_ms(), actualizado=now_ms())
         db["clientes"].append(values)
     return client_dict(values, 0)
@@ -2154,6 +2210,7 @@ def update_landing_tracking(landing_id, data):
 
 def landing_dict(row, client, summary=False):
     url = "/l/%s/%s/" % (client["slug"], row["slug"])
+    detached = row.get("cliente_id") is None
     data = {
         "preview": row.get("portada") or "",
         "portada": row.get("portada") or "",
@@ -2171,7 +2228,8 @@ def landing_dict(row, client, summary=False):
         "actualizado": row["actualizado"],
         "url": url,
         "path": url.lstrip("/"),
-        "editor": editor_url(client, row),
+        "editor": "" if detached else editor_url(client, row),
+        "sin_asignar": detached,
         "disponible": bool(row.get("html")),
         "borrador_estado": row.get("borrador_estado") or "sin_borrador",
         "borrador_modulos": row.get("borrador_modulos") or 0,
@@ -2187,6 +2245,9 @@ def landing_dict(row, client, summary=False):
     data["secciones_contenido"] = len(content_sections(row.get("items") or []))
     data["secciones_incluidas"] = (plan.get("secciones") or 0) if plan else 0
     data["secciones_adicionales"] = max(0, data["secciones_contenido"] - data["secciones_incluidas"]) if plan else 0
+    if detached:
+        data.update(aviso_plan="", plan_id="", plan_nombre="", plan_individual=False,
+                    medicion={"incluida": False}, secciones_incluidas=0, secciones_adicionales=0)
     if summary:
         data["cantidad_modulos"] = len(row.get("items") or [])
     else:
@@ -2204,15 +2265,16 @@ def find_landing(db, landing_id):
 def list_landings(client_id=None):
     with store("clientes", "landings", save=False) as db:
         clients = {c["id"]: c for c in db["clientes"]}
-        rows = [l for l in db["landings"] if (not client_id or l["cliente_id"] == client_id) and l["cliente_id"] in clients]
+        rows = [l for l in db["landings"] if (not client_id or l["cliente_id"] == client_id)
+                and (l["cliente_id"] in clients or (l["cliente_id"] is None and l.get("ruta_cliente")))]
         rows.sort(key=lambda l: -l["actualizado"])
-        return [landing_dict(r, clients[r["cliente_id"]], summary=True) for r in rows]
+        return [landing_dict(r, landing_client(db, r), summary=True) for r in rows]
 
 
 def get_landing(landing_id):
     with store("clientes", "landings", save=False) as db:
         row = find_landing(db, landing_id)
-        return landing_dict(row, find_client(db, row["cliente_id"]))
+        return landing_dict(row, landing_client(db, row))
 
 
 def editor_url(client, landing=None):
@@ -2493,7 +2555,7 @@ def duplicate_landing(landing_id, target_id=None):
     """Conserva la copia histórica para el mismo cliente. Otra cuenta recibe un borrador privado."""
     with store("clientes", "landings", save=False) as db:
         row = find_landing(db, landing_id)
-        source_client = find_client(db, row["cliente_id"])
+        source_client = landing_client(db, row)
         client = find_client(db, target_id if target_id is not None else row["cliente_id"])
         if not row.get("html"):
             raise ApiError(400, "La landing original todavía no fue publicada.")
@@ -2513,7 +2575,7 @@ def duplicate_landing(landing_id, target_id=None):
                        "items": row.get("items") or [], "estilo": row.get("estilo") or "",
                        "ignorados": row.get("ignorados") or [], "descripcion": row.get("descripcion") or "",
                        "animacion": row.get("animacion") or "",
-                       "plan_id": client.get("plan") or row.get("plan_id") or source_client.get("plan")}
+                       "plan_id": client.get("plan") or (row.get("plan_id") if source_client["id"] is not None else "") or source_client.get("plan")}
         else:
             content = None
     if content is not None:
@@ -2535,14 +2597,15 @@ def duplicate_landing(landing_id, target_id=None):
 def delete_landing(landing_id):
     with store("clientes", "landings") as db:
         row = find_landing(db, landing_id)
-        client = find_client(db, row["cliente_id"])
+        client = landing_client(db, row)
         db["landings"].remove(row)
     FILES.delete("modulos", "l/%s/%s" % (client["slug"], row["slug"]))
     for old in row.get("rutas_anteriores") or []:
         FILES.delete("modulos", "l/" + old)
     FILES.delete("datos", versions_path(row["id"]))
     FILES.delete("datos", draft_workflow.path(row["id"]))
-    hosting_management.remove(sys.modules[__name__], client["id"], row)
+    if client["id"] is not None:
+        hosting_management.remove(sys.modules[__name__], client["id"], row)
     write_site_files()
     return row["nombre"]
 
@@ -2655,9 +2718,15 @@ def render_all():
         clients = {c["id"]: c for c in db["clientes"]}
         rows = list(db["landings"])
     expected = set()
-    live = {"%s/%s" % (clients[r["cliente_id"]]["slug"], r["slug"]) for r in rows if r["cliente_id"] in clients}
+    live = {"%s/%s" % (landing_client({"clientes": list(clients.values())}, r)["slug"], r["slug"])
+            for r in rows if r["cliente_id"] in clients or (r["cliente_id"] is None and r.get("ruta_cliente"))}
     for row in rows:
         client = clients.get(row["cliente_id"])
+        if row["cliente_id"] is None and row.get("ruta_cliente"):
+            # Nunca regenerar o limpiar páginas sin asignar: conservar los bytes y redirecciones existentes.
+            expected.add((row["ruta_cliente"], row["slug"]))
+            expected.update(tuple(old.split("/", 1)) for old in row.get("rutas_anteriores") or [])
+            continue
         if client:
             render_landing(row, client, live)
             expected.add((client["slug"], row["slug"]))
@@ -2689,6 +2758,9 @@ def public_examples(db, origin):
     out = []
     for row in sorted(db["landings"], key=lambda l: (l.get("ejemplo_orden", 9999), l["creado"], l["id"])):
         client = clients.get(row["cliente_id"])
+        if not client and row.get("ruta_cliente") and row.get("cliente_id") is None:
+            client = detached_owner(row)
+            client["nombre"] = row["nombre"]
         if not client or client_type(client) != "demo" or not row.get("ejemplo") or not row.get("html"):
             continue
         out.append({
@@ -2713,6 +2785,9 @@ def write_site_files():
         real = [(clients[l["cliente_id"]]["slug"], l["slug"], max(l.get("actualizado") or 0, clients[l["cliente_id"]].get("actualizado") or 0))
                 for l in db["landings"]
                 if l["cliente_id"] in clients and l.get("html") and client_type(clients[l["cliente_id"]]) == "real"]
+        real.extend((l["ruta_cliente"], l["slug"], l.get("actualizado") or 0)
+                    for l in db["landings"] if l.get("cliente_id") is None and l.get("ruta_cliente")
+                    and l.get("html") and l.get("tipo_cliente_archivado") == "real")
         examples = public_examples(db, origin)
     FILES.write("modulos", "sitemap.xml", sitemap_xml(origin, sorted(real)))
     FILES.write("modulos", "robots.txt",
@@ -4395,6 +4470,11 @@ class Handler(SimpleHTTPRequestHandler):
             return client_management.movement(sys.modules[__name__], ident, self.read_json())
         if name == "cliente-brief" and method == "POST":
             return client_from_brief(self.read_json().get("id"))
+        if name == "reinicio-clientes":
+            if method == "GET":
+                return reset_clients()
+            if method == "POST":
+                return reset_clients(self.read_json())
         if name == "clientes":
             if method == "GET":
                 return list_clients()

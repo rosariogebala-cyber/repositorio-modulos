@@ -735,7 +735,7 @@
       meta.push(lp.secciones_contenido + " de " + lp.secciones_incluidas + " secciones incluidas" +
         (lp.secciones_adicionales ? " · " + lp.secciones_adicionales + " adicionales" : ""));
     }
-    if (!catalogDemo(lp) && !lp.manual_html) meta.push(lp.medicion && lp.medicion.incluida ? "Medición propia + avanzada" : "Medición propia");
+    if (!lp.sin_asignar && !catalogDemo(lp) && !lp.manual_html) meta.push(lp.medicion && lp.medicion.incluida ? "Medición propia + avanzada" : "Medición propia");
     if (lp.manual_html) meta.push("HTML privado · Revisión y exportación");
     var planWarn = lp.aviso_plan ? '<small><b class="pf-missing">Ampliación a revisar: ' + esc(lp.aviso_plan) + "</b></small>" : "";
     if (lp.borrador_estado && lp.borrador_estado !== "sin_borrador") {
@@ -773,6 +773,16 @@
       (lp.manual_html ? (lp.referencia_url ? icon("a", 'href="' + esc(lp.referencia_url) + '" target="_blank" rel="noopener"', "bi-box-arrow-up-right", "Abrir referencia original") : "") : icon("button", 'type="button" data-act="duplicate"', "bi-copy", "Duplicar para otro cliente")) +
       (catalogDemo(lp) ? "" : icon("button", 'type="button" data-act="delete"', "bi-trash3", "Eliminar", " is-danger")) +
       "</span>";
+    if (lp.sin_asignar) {
+      var actions = li.querySelector(".lb-saved-actions");
+      actions.querySelectorAll("a[href^='constructor.html'], button[data-act]").forEach(function (el) {
+        if (el.dataset.act !== "duplicate" && el.dataset.act !== "manual") el.remove();
+        if (el.dataset.act === "duplicate" && !lp.disponible) el.remove();
+      });
+      if (!lp.manual_html && lp.borrador_estado && lp.borrador_estado !== "sin_borrador") {
+        actions.insertAdjacentHTML("beforeend", icon("a", 'href="/api/landings/' + lp.id + '/borrador/vista" target="_blank" rel="noopener"', "bi-eye", "Abrir borrador privado"));
+      }
+    }
     var thumb = li.querySelector(".lb-saved-thumb img");
     if (thumb) {
       thumb.addEventListener("error", function () {
@@ -953,6 +963,22 @@
         .catch(function (err) { say(msg, err.message, "warn"); });
     }
 
+    var reset = document.querySelector("[data-pf-reset-clients]");
+    if (reset && !typeFilter) {
+      reset.hidden = false;
+      reset.addEventListener("click", function () {
+        reset.disabled = true;
+        api("GET", "/api/clientes/reinicio").then(function (info) {
+          if (!info.clientes) { say(msg, "No hay clientes que eliminar.", "ok"); return; }
+          var check = window.prompt("Se eliminarán " + info.clientes + " clientes y se conservarán " + info.landings + " landings sin asignar. Los portales anteriores dejarán de funcionar. Escribí ELIMINAR CLIENTES para confirmar.");
+          if (check !== "ELIMINAR CLIENTES") return;
+          return api("POST", "/api/clientes/reinicio", {confirmar: check, revision: info.revision}).then(function (result) {
+            say(msg, result.clientes_eliminados + " clientes eliminados; " + result.landings_conservadas + " landings conservadas en Sin asignar.", "ok");
+            return load();
+          });
+        }).catch(function (err) { say(msg, err.message, "warn"); }).finally(function () { reset.disabled = false; });
+      });
+    }
     document.querySelector("[data-pf-new-client]").addEventListener("click", function () {
       clientForm(null).then(function (saved) {
         if (!saved) return;
@@ -1535,7 +1561,7 @@
       var q = normalize(search.value.trim());
       var cid = select.value;
       var shown = landings.filter(function (lp) {
-        return (!demoMode || demoIds.has(lp.cliente_id) || catalogDemo(lp)) && (!cid || String(lp.cliente_id) === cid) && (!q || normalize(lp.nombre + " " + lp.cliente).indexOf(q) !== -1);
+        return (!demoMode || demoIds.has(lp.cliente_id) || catalogDemo(lp)) && (!cid || (cid === "sin-asignar" ? lp.sin_asignar : String(lp.cliente_id) === cid)) && (!q || normalize(lp.nombre + " " + lp.cliente).indexOf(q) !== -1);
       });
       if (demoMode) shown.sort(function (a, b) { return (a.ejemplo_orden == null ? 9999 : a.ejemplo_orden) - (b.ejemplo_orden == null ? 9999 : b.ejemplo_orden) || a.id - b.id; });
       list.innerHTML = "";
@@ -1551,7 +1577,7 @@
         select.setAttribute("aria-label", "Elegir perfil de demostración");
         if (!cid) empty.textContent = shown.length ? "" : "Creá una demo para empezar a diseñar tu portfolio.";
       }
-      newLanding.href = "constructor.html" + (cid ? "?cliente=" + cid : "");
+      newLanding.href = "constructor.html" + (cid && cid !== "sin-asignar" ? "?cliente=" + cid : "");
     }
 
     function load() {
@@ -1563,7 +1589,8 @@
         select.innerHTML = '<option value="">' + (demoMode ? "Todos los perfiles demo" : "Todos los clientes") + '</option>' + res[0].map(function (c) {
           return '<option value="' + c.id + '">' + esc(c.nombre) + " (" + c.landings + ")</option>";
         }).join("");
-        select.value = res[0].some(function (c) { return String(c.id) === current; }) ? current : "";
+        if (!demoMode) select.insertAdjacentHTML("beforeend", '<option value="sin-asignar">Sin asignar</option>');
+        select.value = ((!demoMode && current === "sin-asignar") || res[0].some(function (c) { return String(c.id) === current; })) ? current : "";
         var allLandings = res[1].concat(Array.isArray(res[2]) ? res[2] : []);
         landings = demoMode ? allLandings.filter(function (lp) { return demoIds.has(lp.cliente_id) || catalogDemo(lp); }) : allLandings;
         render();

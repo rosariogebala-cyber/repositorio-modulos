@@ -32,7 +32,7 @@ def write(s, landing_id, draft):
 def project(s, landing_id):
     with s.store("clientes", "landings", save=False) as db:
         row = s.find_landing(db, landing_id)
-        client = s.find_client(db, row["cliente_id"])
+        client = s.landing_client(db, row)
         result = s.landing_dict(row, client)
     draft = read(s, landing_id)
     result["publicada"] = bool(row.get("html"))
@@ -297,7 +297,7 @@ def preview(s, landing_id):
         raise s.ApiError(409, "Descargá el HTML privado o abrí la referencia original; no se ejecuta código libre en el panel.")
     with s.store("clientes", "landings", save=False) as db:
         row = s.find_landing(db, landing_id)
-        client = s.find_client(db, row["cliente_id"])
+        client = s.landing_client(db, row)
     content = draft["contenido"]
     html = s.publish_html(content["html"], content["items"], s.logo_ref(client))
     return s.accessible_landing(html, content["nombre"], client.get("color_primario"), client)
