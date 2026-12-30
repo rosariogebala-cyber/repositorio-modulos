@@ -570,6 +570,38 @@ class ApiTest(unittest.TestCase):
         self.assertEqual([l.get("html") for l in before], [l.get("html") for l in read_js("lanzate-datos", "data/landings.js")])
 
     # --- Versiones, direcciones viejas y sitemap ---------------------------------------------
+    def test_catalog_reference_is_private_and_downloadable(self):
+        anon = Client(self.base, "10.0.8.9")
+        self.assertEqual(anon.call("GET", "/api/catalogo/demos")[0], 401)
+        status, entries = self.team.call("GET", "/api/catalogo/demos")
+        self.assertEqual(status, 200, entries)
+        self.assertEqual(len(entries), 6)
+        status, client = self.team.call("POST", "/api/clientes", {"nombre": "Catálogo QA", "tipo_cliente": "demo"})
+        self.assertEqual(status, 200, client)
+        copies = []
+        try:
+            self.assertEqual(self.team.call("POST", "/api/propuestas/usar", {"cliente_id": client["id"], "archivo": "../server.py"})[0], 404)
+            for entry in (entries[0], entries[-1]):
+                endpoint = "/api/propuestas/usar" if entry["origen"] == "propuesta" else "/api/demos/usar"
+                status, copy = self.team.call("POST", endpoint, {"cliente_id": client["id"], "archivo": entry["archivo"]})
+                self.assertEqual(status, 200, copy)
+                copies.append(copy)
+                self.assertTrue(copy["manual_html"])
+                self.assertFalse(copy["publicada"])
+                self.assertEqual(copy["cliente_id"], client["id"])
+                self.assertIsNone(sim.repo_file("repositorio-modulos", "l/%s/%s/index.html" % (client["slug"], copy["slug"])))
+                path = "/api/landings/%d" % copy["id"]
+                self.assertEqual(anon.call("GET", path + "/fuente", raw=True)[0], 401)
+                code, raw = self.team.call("GET", path + "/fuente", raw=True)
+                self.assertEqual(code, 200)
+                self.assertIn(b"<base href=", raw)
+                self.assertEqual(self.team.call("GET", path + "/borrador/vista", raw=True)[0], 409)
+                self.assertEqual(self.team.call("POST", path + "/publicar", {"revision": copy["borrador_revision"]})[0], 409)
+        finally:
+            for copy in copies:
+                self.team.call("DELETE", "/api/landings/%d" % copy["id"])
+            self.team.call("DELETE", "/api/clientes/%d" % client["id"])
+
     def test_duplicate_to_another_client_creates_private_draft(self):
         status, target = self.team.call("POST", "/api/clientes", {
             "nombre": "Destino de copia QA", "tipo_cliente": "demo"})

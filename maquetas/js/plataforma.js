@@ -575,13 +575,14 @@
       ? (lp.borrador_modulos || lp.cantidad_modulos || 0)
       : (lp.cantidad_modulos == null ? (lp.items || []).length : lp.cantidad_modulos);
     var when = new Date(lp.actualizado).toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" }).replace(/ de /g, " ");
-    var meta = [plural(count, "módulo", "módulos"), '<span title="' + esc(formatDate(lp.actualizado)) + '">' + esc(when) + "</span>"];
+    var meta = catalogDemo(lp) || lp.manual_html ? [] : [plural(count, "módulo", "módulos"), '<span title="' + esc(formatDate(lp.actualizado)) + '">' + esc(when) + "</span>"];
     if (lp.plan_nombre) meta.push("Plan " + esc(lp.plan_nombre) + (lp.plan_individual ? " · propio" : " · heredado"));
     if (lp.secciones_incluidas) {
       meta.push(lp.secciones_contenido + " de " + lp.secciones_incluidas + " secciones incluidas" +
         (lp.secciones_adicionales ? " · " + lp.secciones_adicionales + " adicionales" : ""));
     }
-    meta.push(lp.medicion && lp.medicion.incluida ? "Medición propia + avanzada" : "Medición propia");
+    if (!catalogDemo(lp) && !lp.manual_html) meta.push(lp.medicion && lp.medicion.incluida ? "Medición propia + avanzada" : "Medición propia");
+    if (lp.manual_html) meta.push("Referencia HTML privada · Adaptar antes de publicar");
     var planWarn = lp.aviso_plan ? '<small><b class="pf-missing">Ampliación a revisar: ' + esc(lp.aviso_plan) + "</b></small>" : "";
     if (lp.borrador_estado && lp.borrador_estado !== "sin_borrador") {
       var stageText = { borrador: "Borrador pendiente", revision: "En revisión", aprobado: "Aprobado, sin publicar" };
@@ -607,15 +608,15 @@
       (lp.disponible ? "" : '<small><b class="pf-missing">Sin publicar</b></small>') + planWarn + "</span>" +
       '<span class="lb-saved-actions">' +
       (lp.disponible ? icon("a", 'href="' + esc(lp.url) + '" target="_blank" rel="noopener"', "bi-box-arrow-up-right", "Abrir") : "") +
-      (catalogDemo(lp) ? "" : (opts.onEdit
+      (lp.manual_html ? icon("a", 'href="/api/landings/' + lp.id + '/fuente" download', "bi-download", "Descargar HTML privado") : catalogDemo(lp) ? "" : (opts.onEdit
         ? icon("button", 'type="button" data-act="edit"', "bi-pencil", "Editar")
         : icon("a", 'href="constructor.html?landing=' + lp.id + '"', "bi-pencil", "Editar"))) +
-      (catalogDemo(lp) ? "" : icon("button", 'type="button" data-act="example" aria-pressed="' + (lp.ejemplo ? "true" : "false") + '"', lp.ejemplo ? "bi-star-fill" : "bi-star", lp.ejemplo ? "Sacar de los ejemplos del sitio" : "Mostrar como ejemplo en el sitio")) +
-      (opts.demoMode && !catalogDemo(lp) ? icon("button", 'type="button" data-act="order"', "bi-sort-numeric-down", "Cambiar orden de galería") : "") +
-      (catalogDemo(lp) ? "" : icon("button", 'type="button" data-act="editor"', "bi-chat-square-text", "Copiar link de pedido de cambios (portal del cliente)")) +
-      (!catalogDemo(lp) && lp.medicion && lp.medicion.incluida ? icon("button", 'type="button" data-act="tracking"', "bi-graph-up", "Configurar medición avanzada") : "") +
-      (catalogDemo(lp) ? "" : icon("button", 'type="button" data-act="versions"', "bi-clock-history", "Versiones anteriores")) +
-      icon("button", 'type="button" data-act="duplicate"', "bi-copy", "Duplicar para otro cliente") +
+      (catalogDemo(lp) || lp.manual_html ? "" : icon("button", 'type="button" data-act="example" aria-pressed="' + (lp.ejemplo ? "true" : "false") + '"', lp.ejemplo ? "bi-star-fill" : "bi-star", lp.ejemplo ? "Sacar de los ejemplos del sitio" : "Mostrar como ejemplo en el sitio")) +
+      (opts.demoMode && !catalogDemo(lp) && !lp.manual_html ? icon("button", 'type="button" data-act="order"', "bi-sort-numeric-down", "Cambiar orden de galería") : "") +
+      (catalogDemo(lp) || lp.manual_html ? "" : icon("button", 'type="button" data-act="editor"', "bi-chat-square-text", "Copiar link de pedido de cambios (portal del cliente)")) +
+      (!catalogDemo(lp) && !lp.manual_html && lp.medicion && lp.medicion.incluida ? icon("button", 'type="button" data-act="tracking"', "bi-graph-up", "Configurar medición avanzada") : "") +
+      (catalogDemo(lp) || lp.manual_html ? "" : icon("button", 'type="button" data-act="versions"', "bi-clock-history", "Versiones anteriores")) +
+      (lp.manual_html ? icon("a", 'href="' + esc(lp.referencia_url) + '" target="_blank" rel="noopener"', "bi-box-arrow-up-right", "Abrir referencia original") : icon("button", 'type="button" data-act="duplicate"', "bi-copy", "Duplicar para otro cliente")) +
       (catalogDemo(lp) ? "" : icon("button", 'type="button" data-act="delete"', "bi-trash3", "Eliminar", " is-danger")) +
       "</span>";
     var thumb = li.querySelector(".lb-saved-thumb img");
@@ -665,7 +666,7 @@
               ? api("POST", "/api/demos/usar", { archivo: lp.archivo, cliente_id: target.cliente_id, nombre: lp.nombre })
               : api("POST", "/api/landings/" + lp.id + "/duplicate", { cliente_id: target.cliente_id });
           return req.then(function (copy) {
-            report("«" + copy.nombre + "» quedó en " + (copy.cliente || "el cliente elegido") + (copy.borrador_estado === "borrador" ? " como borrador privado. Revisalo antes de publicar." : "."), "ok");
+            report("«" + copy.nombre + "» quedó en " + (copy.cliente || "el cliente elegido") + (copy.manual_html ? " como referencia privada. Descargá el HTML desde su ficha." : copy.borrador_estado === "borrador" ? " como borrador privado. Revisalo antes de publicar." : "."), "ok");
             if (opts.onChange) opts.onChange();
           }).catch(function (err) { btn.disabled = false; report(err.message, "warn"); });
         });
@@ -1397,7 +1398,7 @@
     }
 
     function load() {
-      return Promise.all([api("GET", "/api/clientes"), api("GET", "/api/landings")]).then(function (res) {
+      return Promise.all([api("GET", "/api/clientes"), api("GET", "/api/landings"), api("GET", "/api/catalogo/demos").catch(function () { return []; })]).then(function (res) {
         demoIds = new Set(res[0].filter(function (c) { return c.tipo_cliente === "demo"; }).map(function (c) { return c.id; }));
         if (demoMode) res[0] = res[0].filter(function (c) { return demoIds.has(c.id); });
         var current = select.value || preset;
@@ -1406,7 +1407,8 @@
           return '<option value="' + c.id + '">' + esc(c.nombre) + " (" + c.landings + ")</option>";
         }).join("");
         select.value = res[0].some(function (c) { return String(c.id) === current; }) ? current : "";
-        landings = demoMode ? res[1].filter(function (lp) { return demoIds.has(lp.cliente_id) || catalogDemo(lp); }) : res[1];
+        var allLandings = res[1].concat(Array.isArray(res[2]) ? res[2] : []);
+        landings = demoMode ? allLandings.filter(function (lp) { return demoIds.has(lp.cliente_id) || catalogDemo(lp); }) : allLandings;
         render();
       }).catch(function (err) { say(msg, err.message, "warn"); });
     }

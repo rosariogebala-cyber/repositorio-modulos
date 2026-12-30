@@ -21,6 +21,7 @@ import draft_workflow
 import brand_manual
 import client_management
 import studio_panel
+import catalog_demos
 import secrets
 import hashlib
 import hmac
@@ -86,6 +87,10 @@ ROUTES = [
     (re.compile(r"^/api/clientes/(\d+)/plan$"), "plan"),
     (re.compile(r"^/api/clientes/(\d+)/pedidos$"), "pedidos"),
     (re.compile(r"^/api/clientes/(\d+)$"), "cliente"),
+    (re.compile(r"^/api/catalogo/demos$"), "catalogo-demos"),
+    (re.compile(r"^/api/propuestas/usar$"), "propuesta-usar"),
+    (re.compile(r"^/api/demos/usar$"), "demo-usar"),
+    (re.compile(r"^/api/landings/(\d+)/fuente$"), "fuente-manual"),
     (re.compile(r"^/api/borradores$"), "borradores"),
     (re.compile(r"^/api/landings/(\d+)/borrador/vista$"), "borrador-vista"),
     (re.compile(r"^/api/landings/(\d+)/borrador$"), "borrador"),
@@ -2144,6 +2149,8 @@ def landing_dict(row, client, summary=False):
         "disponible": bool(row.get("html")),
         "borrador_estado": row.get("borrador_estado") or "sin_borrador",
         "borrador_modulos": row.get("borrador_modulos") or 0,
+        "manual_html": bool(row.get("manual_html")),
+        "referencia_url": row.get("referencia_url") or "",
     }
     data["aviso_plan"] = "; ".join(plan_errors(client, row.get("items") or [], landing=row))
     plan = landing_plan(row, client)
@@ -4196,6 +4203,13 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ApiError(401, "Ingresá a tu portal.")
             self.send_body(200, portal_data_js(client).encode("utf-8"), "text/javascript; charset=utf-8")
             return None
+        if name == "fuente-manual" and method == "GET":
+            filename, raw = catalog_demos.download(sys.modules[__name__], ident)
+            self.extra_headers = tuple(self.extra_headers) + (
+                ("Content-Disposition", 'attachment; filename="' + filename + '"'),
+                ("X-Content-Type-Options", "nosniff"))
+            self.send_body(200, raw, "application/octet-stream")
+            return None
         if name == "borrador-vista" and method == "GET":
             import sys
             html = draft_workflow.preview(sys.modules[__name__], ident)
@@ -4342,6 +4356,10 @@ class Handler(SimpleHTTPRequestHandler):
             if method == "DELETE":
                 delete_client(ident)
                 return {"ok": True}
+        if name == "catalogo-demos" and method == "GET":
+            return catalog_demos.list_entries(ROOT)
+        if name in ("propuesta-usar", "demo-usar") and method == "POST":
+            return catalog_demos.assign(sys.modules[__name__], "propuesta" if name == "propuesta-usar" else "demo", self.read_json())
         if name == "borradores" and method == "POST":
             return draft_workflow.save(sys.modules[__name__], self.read_json())
         if name == "qa-borrador" and method == "GET":

@@ -78,6 +78,8 @@ def save(s, data, landing_id=None):
         client = s.find_client(db, int(content.get("cliente_id") or 0))
         if landing_id:
             row = s.find_landing(db, landing_id)
+            if row.get("manual_html"):
+                raise s.ApiError(409, "La referencia HTML se adapta fuera del constructor de módulos.")
             if row["cliente_id"] != client["id"]:
                 raise s.ApiError(409, "No se permite cambiar el cliente desde un borrador.")
         else:
@@ -146,6 +148,8 @@ def content_warnings(s, html, client):
 
 
 def quality_errors(s, landing_id, draft):
+    if draft.get("manual_html"):
+        return ["Referencia HTML privada: descargá y adaptá el código antes de crear una landing revisable."]
     content = draft["contenido"]
     with s.store("clientes", "landings", save=False) as db:
         row = s.find_landing(db, landing_id)
@@ -186,6 +190,8 @@ def move(s, landing_id, action, data):
     draft = read(s, landing_id)
     if not draft:
         raise s.ApiError(404, "No hay borrador para revisar.")
+    if draft.get("manual_html"):
+        raise s.ApiError(409, "La referencia HTML no se publica desde el constructor de módulos.")
     if not isinstance(data, dict) or data.get("revision") != draft.get("revision"):
         raise s.ApiError(409, "El borrador cambió; recargá para continuar.")
     if action == "revision" and draft["estado"] == "borrador":
@@ -279,6 +285,8 @@ def preview(s, landing_id):
     draft = read(s, landing_id)
     if not draft:
         raise s.ApiError(404, "No hay borrador para previsualizar.")
+    if draft.get("manual_html"):
+        raise s.ApiError(409, "Descargá el HTML privado o abrí la referencia original; no se ejecuta código libre en el panel.")
     with s.store("clientes", "landings", save=False) as db:
         row = s.find_landing(db, landing_id)
         client = s.find_client(db, row["cliente_id"])

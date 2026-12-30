@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Ferretería Bulón | Demo de Lanzate</title>
+<meta name="description" content="Demo de web para una ferretería: elegís lo que necesitás y mandás la lista por WhatsApp.">
+<meta name="theme-color" content="#eceeef">
+<link rel="icon" href="../../img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../compartido/demo.css?v=4">
+<style>
+:root{--rojo:#c4131a;--tinta:#15181a;--mesa:#eceeef;--foco:#15181a;--c:calc((100vw - 2*var(--m))/12);--m:clamp(16px,2.2vw,36px)}
+body{background:var(--mesa);color:var(--tinta);font:400 17px/1.45 "Schibsted Grotesk",sans-serif}
+.cab{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 30px;padding:18px var(--m)}
+.cab strong{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--rojo)}
+.mesa{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:min(var(--c),132px);gap:0;padding:6px var(--m) 34px;max-width:1660px;margin-inline:auto}
+.busca{grid-area:1/3/5/9;display:flex;flex-direction:column;justify-content:center;padding:0 clamp(12px,2.4vw,44px)}
+h1,h2{font-weight:800;letter-spacing:-.035em;line-height:1;text-wrap:balance;margin:0}
+h1{font-size:clamp(2.7rem,5.5vw,5.6rem)}
+.campo{display:flex;margin-top:clamp(18px,2.2vw,32px);background:#fff;border:2px solid var(--tinta);border-radius:6px}
+.campo input{flex:1;min-width:0;height:58px;padding:0 18px;border:0;background:none;font-size:18px}
+.campo input::placeholder{color:#5c6468}
+.campo input:focus{outline:0}.campo:focus-within{outline:3px solid var(--rojo);outline-offset:2px}
+.campo button,.enviar{border:0;background:var(--rojo);color:#fff;font-weight:700}
+.campo button{padding:0 24px;border-radius:0 3px 3px 0}
+.campo button:hover{background:var(--tinta)}
+.ayuda{min-height:3em;margin-top:10px}
+.it{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;padding:6px;border:0;background:none;text-align:center;transition:opacity .25s}
+.it img{flex:1;min-height:0;width:100%;object-fit:contain;transition:transform .25s cubic-bezier(.2,.8,.3,1)}
+.it span{align-self:center;padding:2px 9px;border-radius:4px;font-size:15px;font-weight:600;line-height:1.25}
+.it:hover img{transform:translateY(-5px) scale(1.035)}
+.it:hover span{background:#fff}
+.it[aria-pressed=true] span{background:var(--rojo);color:#fff}
+.it[aria-pressed=true] img{transform:translateY(-5px) scale(1.05)}
+.i-llave{flex-direction:column-reverse}.i-destornillador span{white-space:nowrap}
+.it.no{opacity:.13}
+.i-destornillador{grid-area:1/1/5/2}.i-llave{grid-area:1/2/5/3}.i-martillo{grid-area:1/9/3/13}.i-bulones{grid-area:3/9/5/11}.i-candado{grid-area:3/11/5/13}
+.i-pintura{grid-area:5/1/8/4}.i-tornillos{grid-area:5/4/7/6}.i-tarugos{grid-area:5/6/7/8}.i-lamparita{grid-area:5/8/7/11}.i-arandelas{grid-area:5/11/7/13}
+.i-mechas{grid-area:7/4/9/6}.i-clavos{grid-area:7/6/9/8}.i-cinta{grid-area:7/8/9/10}.i-llaves{grid-area:7/10/9/13}.i-pincel{grid-area:8/1/9/4}
+.pedido{background:var(--rojo);color:#fff;--foco:#fff;padding:clamp(48px,7vw,104px) var(--m)}
+.pedido form{display:grid;grid-template-columns:1.25fr 1fr;gap:10px clamp(34px,7vw,120px);align-items:start;max-width:1500px;margin-inline:auto}
+h2{font-size:clamp(2.3rem,5vw,4.8rem)}
+.pedido h2{grid-column:1/-1;margin-bottom:22px}
+.pedido li{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.45);font-size:clamp(1.2rem,1.9vw,1.6rem);font-weight:600;overflow-wrap:anywhere}
+.cant{display:flex;flex:none;align-items:center}
+.cant button{width:46px;height:46px;border:2px solid #fff;border-radius:6px;background:none;font-size:22px;line-height:1}
+.cant button:hover{background:#fff;color:var(--rojo)}
+.cant output{min-width:2.2em;text-align:center}
+.vacia{font-size:clamp(1.2rem,1.9vw,1.6rem)}
+.pedido label{display:block;font-weight:600;margin-bottom:8px}
+.pedido textarea{display:block;width:100%;min-height:118px;padding:14px;border:0;border-radius:6px;background:#fff;color:var(--tinta);resize:vertical}
+.enviar{width:100%;min-height:60px;margin-top:14px;padding:12px;border-radius:6px;background:var(--tinta);font-size:18px}
+.enviar:hover{background:#fff;color:var(--rojo)}
+.err{margin-top:12px;font-weight:700}.err:empty{display:none}
+.oficio{max-width:1500px;margin-inline:auto;padding:clamp(60px,9vw,140px) var(--m)}
+.oficio p{max-width:21em;font-size:clamp(1.7rem,4.1vw,4rem);font-weight:600;line-height:1.12;letter-spacing:-.03em;text-wrap:pretty}
+.pie{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 40px;padding:26px var(--m) 100px;border-top:2px solid var(--tinta)}
+.ir{position:fixed;left:50%;bottom:18px;z-index:4;transform:translateX(-50%);padding:15px 28px;border-radius:6px;background:var(--tinta);color:#fff;font-weight:700;text-decoration:none;white-space:nowrap;box-shadow:0 8px 22px rgba(20,24,26,.3)}
+.ir[hidden]{display:none}.ir:hover{background:var(--rojo)}
+@media(max-width:1000px){.mesa{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:11.5vw;gap:10px 8px;grid-template-rows:auto}.mesa>.it{grid-area:auto;grid-row:span 2}.mesa>.busca{grid-area:auto;grid-column:1/-1;grid-row:auto;display:block;padding:14px 0 18px}.mesa>.i-martillo,.mesa>.i-pincel,.mesa>.i-pintura{grid-column:span 2}.mesa>.i-destornillador,.mesa>.i-llave{grid-row:span 4}.i-llave{flex-direction:column}.pedido form{grid-template-columns:1fr}}
+@media(max-width:600px){.mesa{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:23vw}.mesa>.i-pintura{grid-row:span 3}.it span{font-size:16px}.cab span{font-size:15px}}
+</style>
+</head>
+<body data-rubro="ferretería">
+<aside class="demo-barra" aria-label="Aviso de demo"><span>Sitio de ejemplo hecho por Lanzate. El negocio, los precios y los datos son ficticios.</span><a href="https://wa.me/5491166035111" target="_blank" rel="noopener" data-demo-quiero>Quiero una web así</a></aside>
+<header class="cab"><strong>Ferretería Bulón</strong><span>Calle Falsa 123, Boedo</span><span>Lunes a viernes 8 a 18, sábados 8 a 13</span></header>
+<main>
+<div class="mesa">
+<form class="busca" role="search"><h1>¿Qué te anda faltando?</h1><div class="campo"><input type="text" id="q" aria-label="Qué necesitás" placeholder="Ej.: tarugos del 8" autocomplete="off" enterkeyhint="done"><button type="submit">Agregar</button></div><p class="ayuda" aria-live="polite"></p></form>
+<button class="it i-destornillador" type="button" aria-pressed="false" data-n="Destornilladores" data-b="phillips plano herramienta"><img src="destornillador.webp" alt="" loading="eager"><span>Destornilladores</span></button><button class="it i-llave" type="button" aria-pressed="false" data-n="Llaves fijas" data-b="llave fija estriada herramienta tuerca"><img src="llave.webp" alt="" loading="eager"><span>Llaves fijas</span></button><button class="it i-martillo" type="button" aria-pressed="false" data-n="Martillos" data-b="maza herramienta carpintero"><img src="martillo.webp" alt="" loading="eager"><span>Martillos</span></button><button class="it i-bulones" type="button" aria-pressed="false" data-n="Bulones y tuercas" data-b="bulon tuerca perno hexagonal"><img src="bulones.webp" alt="" loading="eager"><span>Bulones y tuercas</span></button><button class="it i-candado" type="button" aria-pressed="false" data-n="Candados" data-b="cerradura seguridad traba"><img src="candado.webp" alt="" loading="eager"><span>Candados</span></button><button class="it i-pintura" type="button" aria-pressed="false" data-n="Pinturas" data-b="latex esmalte lata color rojo blanco"><img src="pintura.webp" alt="" loading="eager"><span>Pinturas</span></button><button class="it i-tornillos" type="button" aria-pressed="false" data-n="Tornillos" data-b="tornillo madera autoperforante drywall"><img src="tornillos.webp" alt="" loading="lazy"><span>Tornillos</span></button><button class="it i-tarugos" type="button" aria-pressed="false" data-n="Tarugos" data-b="tarugo taco fischer pared"><img src="tarugos.webp" alt="" loading="lazy"><span>Tarugos</span></button><button class="it i-lamparita" type="button" aria-pressed="false" data-n="Lamparitas" data-b="lampara foco led luz bombita electricidad"><img src="lamparita.webp" alt="" loading="lazy"><span>Lamparitas</span></button><button class="it i-arandelas" type="button" aria-pressed="false" data-n="Arandelas" data-b="arandela golilla"><img src="arandelas.webp" alt="" loading="lazy"><span>Arandelas</span></button><button class="it i-mechas" type="button" aria-pressed="false" data-n="Mechas" data-b="mecha broca widia taladro agujero"><img src="mechas.webp" alt="" loading="lazy"><span>Mechas</span></button><button class="it i-clavos" type="button" aria-pressed="false" data-n="Clavos" data-b="clavo punta paris"><img src="clavos.webp" alt="" loading="lazy"><span>Clavos</span></button><button class="it i-cinta" type="button" aria-pressed="false" data-n="Cinta aisladora" data-b="cinta electricidad cable aislar"><img src="cinta.webp" alt="" loading="lazy"><span>Cinta aisladora</span></button><button class="it i-llaves" type="button" aria-pressed="false" data-n="Copias de llaves" data-b="llave copia duplicado cerradura"><img src="llaves.webp" alt="" loading="lazy"><span>Copias de llaves</span></button><button class="it i-pincel" type="button" aria-pressed="false" data-n="Pinceles" data-b="pincel brocha pintar rodillo"><img src="pincel.webp" alt="" loading="lazy"><span>Pinceles</span></button>
+</div>
+<section class="pedido" id="pedido"><form><h2>Tu pedido</h2><div><p class="vacia">Está vacío. Tocá algo de la mesa o escribilo en el buscador.</p><ul aria-live="polite"></ul></div><div><label for="nota">¿Alguna medida, marca o color?</label><textarea id="nota"></textarea><p class="err" role="alert"></p><button class="enviar" type="submit">Enviar pedido por WhatsApp</button></div></form></section>
+<section class="oficio"><p>También copiamos llaves en el momento, preparamos pintura en el color de tu muestra, cortamos caños a medida y afilamos cuchillos.</p></section>
+</main>
+<footer class="pie"><span>Si se rompió una pieza, traela y te buscamos la igual.</span><span>Ferretería Bulón es un negocio inventado para mostrar una web posible.</span></footer>
+<a class="ir" href="#pedido" hidden></a>
+<script src="../compartido/demo.js"></script>
+<script>
+(function(){
+var T=[].slice.call(document.querySelectorAll(".it")),Q=document.getElementById("q"),Y=document.querySelector(".ayuda"),P=document.querySelector(".pedido"),U=P.querySelector("ul"),V=P.querySelector(".vacia"),E=P.querySelector(".err"),N=document.getElementById("nota"),I=document.querySelector(".ir"),base="Tocá lo que necesitás o escribilo. Te lo separamos y pasás a buscarlo.",L=[];
+function plano(t){return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
+function buscar(n){for(var i=0;i<L.length;i++)if(L[i].n===n)return i;return -1}
+function boton(t,d,n){var b=document.createElement("button");b.type="button";b.textContent=t;b.setAttribute("aria-label",(d>0?"Más ":"Menos ")+n);b.onclick=function(){var i=buscar(n);L[i].c+=d;if(L[i].c<1)L.splice(i,1);ver();var f=U.children[i]&&U.children[i].querySelectorAll("button")[d>0?1:0];(f||Q).focus({preventScroll:true})};return b}
+function ver(){
+  V.hidden=L.length>0;I.hidden=!L.length;I.textContent="Ver pedido ("+L.length+")";E.textContent="";
+  T.forEach(function(b){b.setAttribute("aria-pressed",String(buscar(b.dataset.n)>-1))});
+  U.textContent="";L.forEach(function(x){var l=document.createElement("li"),a=document.createElement("span"),c=document.createElement("span"),o=document.createElement("output");a.textContent=x.n;o.textContent=x.c;c.className="cant";c.append(boton("−",-1,x.n),o,boton("+",1,x.n));l.append(a,c);U.append(l)})
+}
+function filtrar(){
+  var ps=plano(Q.value).split(/\s+/).filter(function(w){return w.length>2}),h=0;
+  T.forEach(function(b){var t=plano(b.dataset.n+" "+b.dataset.b).split(" "),si=!ps.length||ps.some(function(w){w=w.replace(/(es|s)$/,"");return t.some(function(x){return x.indexOf(w)===0})});b.classList.toggle("no",!si);if(si)h++});
+  if(ps.length&&!h)T.forEach(function(b){b.classList.remove("no")});
+  Y.textContent=!ps.length?base:h?"Está en la mesa: tocalo, o agregalo con tus palabras.":"No está en la mesa, pero agregalo y te decimos si lo tenemos."
+}
+T.forEach(function(b){b.onclick=function(){var i=buscar(b.dataset.n);if(i>-1)L.splice(i,1);else L.push({n:b.dataset.n,c:1});ver()}});
+Q.oninput=filtrar;
+document.querySelector(".busca").onsubmit=function(e){e.preventDefault();var t=Q.value.trim().replace(/\s+/g," ");if(!t){Q.focus();return}t=t.charAt(0).toUpperCase()+t.slice(1);var i=buscar(t);if(i>-1)L[i].c++;else L.push({n:t,c:1});ver();Q.value="";filtrar();Y.textContent="Agregamos «"+t+"» a tu pedido."};
+P.querySelector("form").onsubmit=function(e){e.preventDefault();var m=N.value.trim();if(!L.length&&!m){E.textContent="Agregá algo al pedido o contanos qué buscás.";return}E.textContent="";demoMensaje("¡Hola! Quiero hacer un pedido:\n"+L.map(function(x){return "\n"+x.c+" x "+x.n}).join("")+(m?"\n\n"+m:"")+"\n\n¿Lo tienen para pasar a buscar?")};
+ver();filtrar();
+if(window.IntersectionObserver)new IntersectionObserver(function(e){I.style.visibility=e[0].isIntersecting?"hidden":""},{rootMargin:"0px 0px -120px"}).observe(P);
+})();
+</script>
+</body></html>

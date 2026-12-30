@@ -195,6 +195,20 @@ class LandingQuality(TestCase):
         self.assertEqual(first["brief_id"], brief_id)
         self.assertNotIn("privado", str(first))
 
+    def test_catalog_sources_are_bundled_and_allowlisted(self):
+        import json
+        import catalog_demos
+        config = json.loads((ROOT / "vercel.json").read_text())
+        files = config["functions"]["api/index.py"]["includeFiles"]
+        self.assertIn("catalog_demos.py", files)
+        self.assertIn("catalogo/demos/*.html", files)
+        self.assertIn("propuestas/*.html", files)
+        entries = catalog_demos.list_entries(ROOT)
+        self.assertEqual(len(entries), 6)
+        with self.assertRaises(server.ApiError) as error:
+            catalog_demos.source_for(server, "demo", "../server.py")
+        self.assertEqual(error.exception.status, 404)
+
     def test_public_funnel_is_included_in_the_build(self):
         import json
         doc = html.parse(str(ROOT / "funnel" / "index.html"))

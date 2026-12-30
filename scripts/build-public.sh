@@ -48,7 +48,11 @@ test -s public/negocios/js/main.js
 test -s public/negocios/css/main.css
 test -s public/negocios/rubros/barberias/index.html
 test -s public/negocios/proyectos/portal-pilates/index.html
-for demo in barberia-la-esquilada ferreteria-bulon yoga-marea; do test -s "public/negocios/proyectos/$demo/index.html"; done
+for demo in barberia-la-esquilada ferreteria-bulon yoga-marea; do
+  test -s "public/negocios/proyectos/$demo/index.html"
+  # La copia privada descargable tiene que coincidir con la demo de la revisión fijada.
+  cmp "catalogo/demos/$demo.html" "$negocios_tmp/proyectos/$demo/index.html"
+done
 test -s public/negocios/proyectos/compartido/demo.js
 grep -q 'www.lanzate.com.ar/negocios/' public/negocios/index.html
 
