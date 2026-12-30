@@ -80,6 +80,7 @@ Si solo recibiste el brief, indicá que la auditoría del repositorio original q
 - Escribí código limpio, modular, escalable y mantenible. Si el proyecto existente presenta incompatibilidades, explicalas antes de proponer una migración.
 
 ## 2. Dirección de arte
+Una sola propuesta comercial a medida: no asignar paquetes ni inventar importes. Definir implementación inicial, mantenimiento mensual y posibles funcionalidades especiales por separado. El header y el hero deben ser originales para cada negocio, con animación o interacción ligada a su identidad y objetivo, respetando mobile y movimiento reducido. Se permite reutilizar componentes interiores, no repetir composiciones del hero o header.
 No uses una plantilla predeterminada. Definí un concepto visual propio según el rubro, el público, el diferencial y la acción que buscás generar. Justificá tipografías, paleta, composición, imágenes e interacción. Usá las referencias como orientación sin copiar su composición ni sus recursos.
 Si el cliente prefiere que Lanzate recomiende el estilo, elegí una dirección concreta y justificá la elección. Si pidió una web clásica, priorizá claridad e identidad. Si pidió una experiencia interactiva, diseñá una interacción ligada al producto o servicio.
 

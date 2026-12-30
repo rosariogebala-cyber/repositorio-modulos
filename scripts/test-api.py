@@ -426,6 +426,47 @@ class ApiTest(unittest.TestCase):
         finally:
             self.team.call("DELETE", "/api/clientes/%d" % cid)
 
+    def test_propuesta_comercial_personalizada(self):
+        status, real = self.team.call("POST", "/api/clientes", {"nombre": "Propuesta QA", "tipo_cliente": "real"})
+        self.assertEqual(status, 200, real)
+        cid = real["id"]
+        url = "/api/clientes/%d/propuestas-comerciales" % cid
+        try:
+            self.assertEqual(Client(self.base, "10.2.8.6").call("GET", url)[0], 401)
+            self.assertEqual(self.team.call("GET", url)[1], {"revision": 0, "propuestas": []})
+            self.assertEqual(self.team.call("POST", url, {"revision": 0, "titulo": "Inválida", "inicial_centavos": -1})[0], 400)
+            status, draft = self.team.call("POST", url, {"revision": 0, "titulo": "Web a medida"})
+            self.assertEqual(status, 200, draft)
+            prop = draft["propuestas"][0]
+            self.assertIsNone(prop["inicial_centavos"])
+            self.assertIsNone(prop["mensual_centavos"])
+            self.assertEqual(self.team.call("POST", url, {"revision": draft["revision"], "titulo": "Otro"})[0], 409)
+            transition = {"revision": draft["revision"], "id": prop["id"], "accion": "enviada", "confirmado": True}
+            self.assertEqual(self.team.call("PUT", url, transition)[0], 400)
+            body = {"revision": draft["revision"], "id": prop["id"], "accion": "guardar",
+                    "titulo": "Web a medida", "alcance": "Header y hero originales, publicación",
+                    "mantenimiento": "Alojamiento y soporte", "condiciones": "50/50 y abono mensual",
+                    "moneda": "ARS", "inicial_centavos": 1000000, "mensual_centavos": 200000}
+            self.assertEqual(self.team.call("PUT", url, dict(body, revision=0))[0], 409)
+            status, saved = self.team.call("PUT", url, body)
+            self.assertEqual(status, 200, saved)
+            transition["revision"] = saved["revision"]
+            self.assertEqual(self.team.call("PUT", url, dict(transition, confirmado=False))[0], 400)
+            status, sent = self.team.call("PUT", url, transition)
+            self.assertEqual(status, 200, sent)
+            self.assertEqual(sent["propuestas"][0]["estado"], "enviada")
+            self.assertEqual(self.team.call("PUT", url, dict(body, revision=sent["revision"]))[0], 409)
+            status, accepted = self.team.call("PUT", url, dict(transition, revision=sent["revision"], accion="aceptada"))
+            self.assertEqual(status, 200, accepted)
+            self.assertEqual(accepted["propuestas"][0]["estado"], "aceptada")
+            self.assertEqual(accepted["propuestas"][0]["mensual_centavos"], 200000)
+            self.assertIsNotNone(sim.repo_file("lanzate-datos", "propuestas-comerciales/%d.json" % cid))
+            self.assertIsNone(sim.repo_file("repositorio-modulos", "propuestas-comerciales/%d.json" % cid))
+            self.assertEqual(self.team.call("GET", "/api/gestion/clientes/%d" % cid)[1]["movimientos"], [])
+        finally:
+            self.team.call("DELETE", "/api/clientes/%d" % cid)
+        self.assertIsNone(sim.repo_file("lanzate-datos", "propuestas-comerciales/%d.json" % cid))
+
     def test_gestion_clientes_pagos_y_seguimiento(self):
         """La cartera parte sin cobros inventados, preserva ARS/USD y aísla datos privados."""
         status, real = self.team.call("POST", "/api/clientes", {"nombre": "QA cartera real", "tipo_cliente": "real"})

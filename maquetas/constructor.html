@@ -26,7 +26,7 @@
     <header class="lb-template-start-head">
       <div>
         <h1>Crear landing</h1>
-        <p>Creá con IA a partir de referencias del negocio o elegí una plantilla para personalizar.</p>
+        <p>Creá a partir de referencias del negocio. Podés usar componentes de base para interiores; el header y hero requieren una dirección original.</p>
       </div>
       <button class="btn-nx" type="button" data-my-template disabled>Mi plantilla</button>
     </header>
@@ -46,8 +46,8 @@
           <label>Nombre de la landing
             <input class="lb-input" data-reference-name type="text" maxlength="120" required placeholder="Ej.: Web principal">
           </label>
-          <label>Plan de esta landing
-            <select class="lb-input" data-reference-plan required><option value="">Cargando planes…</option></select>
+          <label>Modelo comercial
+            <select class="lb-input" data-reference-plan><option value="">Web a medida</option></select>
           </label>
           <label>Instagram del negocio <span class="lb-optional">(opcional)</span>
             <input class="lb-input" data-reference-instagram type="url" inputmode="url" maxlength="200" placeholder="https://www.instagram.com/usuario/">
@@ -96,11 +96,11 @@
         </select>
         <label class="lb-label lb-label-gap" for="lbName">Nombre de la landing</label>
         <input class="lb-input" id="lbName" type="text" placeholder="Ej: Promo primavera" autocomplete="off">
-        <label class="lb-label lb-label-gap" for="lbLandingPlan">Plan de esta landing</label>
+        <label class="lb-label lb-label-gap" for="lbLandingPlan">Modelo comercial</label>
         <select class="lb-input" id="lbLandingPlan" data-lb-landing-plan>
-          <option value="">Cargando planes…</option>
+          <option value="">Web a medida</option>
         </select>
-        <p class="lb-hint">Cada landing tiene su propio plan y cantidad de secciones incluidas. Las adicionales se avisan para aprobarlas.</p>
+        <p class="lb-hint">Las webs nuevas son a medida. Los planes antiguos solo se conservan para proyectos históricos.</p>
         <p class="lb-hint lb-mode" data-lb-mode></p>
         <label class="lb-label lb-label-gap" for="lbDesc">Descripción para Google&nbsp;<span class="lb-optional">(opcional)</span></label>
         <textarea class="lb-input lb-desc" id="lbDesc" rows="3" maxlength="300" placeholder="Qué ofrece la landing, en una o dos frases" data-lb-desc></textarea>
@@ -482,7 +482,7 @@
 
   <dialog class="lb-structure-dialog" data-lb-structure aria-labelledby="lbStructureTitle" aria-describedby="lbStructureHelp">
     <h2 id="lbStructureTitle" tabindex="-1">Revisá la estructura propuesta</h2>
-    <p id="lbStructureHelp">La IA propone las secciones. Podés cambiar la variante, quitar y reordenar con los botones Subir y Bajar, también usando el teclado. El Hero se incluye en el plan.</p>
+    <p id="lbStructureHelp">La IA propone las secciones. Podés cambiar la variante, quitar y reordenar con los botones Subir y Bajar, también usando el teclado. El header y el hero requieren diseño original; esta sugerencia solo organiza el alcance.</p>
     <p data-lb-structure-count role="status" aria-live="polite"></p>
     <ol data-lb-structure-list class="lb-structure-list" aria-label="Secciones sugeridas en orden"></ol>
     <div class="lb-structure-add">
@@ -510,6 +510,6 @@
   <script src="js/reglas.js?v=creatividad-1"></script>
   <script src="js/plantillas.js"></script>
   <script src="js/armador.js?v=marca-7"></script>
-  <script src="js/constructor.js?v=creatividad-1"></script>
+  <script src="js/constructor.js?v=web-a-medida-1"></script>
 </body>
 </html>

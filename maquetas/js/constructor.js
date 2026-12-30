@@ -1388,16 +1388,14 @@
     clients.forEach(function (c) { clientField.add(new Option(c.nombre, String(c.id))); });
     if (state.clienteId) clientField.value = String(state.clienteId);
     if (state.name.trim()) nameField.value = state.name.trim();
-    planField.replaceChildren(new Option("Elegí un plan", ""));
-    landingPlans.forEach(function (p) { planField.add(new Option(p.nombre + " · " + p.secciones + " secciones", p.id)); });
-    planField.value = state.planId || (clients.find(function(c){return c.id===state.clienteId;}) || {}).plan || "";
+    fillPlanOptions(planField, state.planId || (clients.find(function(c){return c.id===state.clienteId;}) || {}).plan || "");
     var chosen = clients.find(function (c) { return c.id === Number(clientField.value); });
     if (chosen && chosen.sitio) webField.value = /^https:\/\//i.test(chosen.sitio) ? chosen.sitio : "";
     if (chosen && chosen.instagram) instagramField.value = /^https:\/\//i.test(chosen.instagram) ? chosen.instagram : "";
     clientField.addEventListener("change", function () {
       var c = clients.find(function (row) { return row.id === Number(clientField.value); });
       if (c) {
-        planField.value = c.plan || "";
+        fillPlanOptions(planField, c.plan || "");
         if (c.sitio && !webField.value) webField.value = /^https:\/\//i.test(c.sitio) ? c.sitio : "";
         if (c.instagram && !instagramField.value) instagramField.value = /^https:\/\//i.test(c.instagram) ? c.instagram : "";
       }
@@ -1491,8 +1489,7 @@
             }));
             list.appendChild(item);
           });
-          counter.textContent = (focusAction ? "Orden o selección actualizados. " : "") + "Hero + " + ordered.length + " módulos · " + used() +
-            " de " + included + " incluidas.";
+          counter.textContent = (focusAction ? "Orden o selección actualizados. " : "") + "Hero + " + ordered.length + " módulos · " + (Number.isFinite(included) ? used() + " de " + included + " incluidas." : used() + " secciones propuestas, alcance a medida.");
           var usedGroups = new Set(ordered.map(function (entry) { return group(entry.section); }));
           var extras = candidates.filter(function (candidate) { return !usedGroups.has(group(candidate)); });
           addSelect.replaceChildren(new Option("Elegí una sección", ""));
@@ -1522,8 +1519,8 @@
     }
 
     function generate() {
-      if (!clientField.value || !nameField.value.trim() || !planField.value) {
-        status.textContent = "Elegí cliente, nombre y plan de esta landing.";
+      if (!clientField.value || !nameField.value.trim()) {
+        status.textContent = "Elegí cliente y nombre de esta landing.";
         return;
       }
       if (state.items.length && !window.confirm("El asistente reemplazará el borrador sin guardar. ¿Continuar?")) return;
@@ -1554,8 +1551,8 @@
         if (!source) throw new Error("No hay una plantilla disponible para este rubro.");
         // Plan por landing: navegación y footer no consumen cupo, el hero sí.
         var selectedPlan = landingPlans.find(function (plan) { return plan.id === planField.value; });
-        var included = selectedPlan && Number(selectedPlan.secciones);
-        if (!Number.isInteger(included) || included < 1) {
+        var included = selectedPlan ? Number(selectedPlan.secciones) : Infinity;
+        if (planField.value && (!Number.isInteger(included) || included < 1)) {
           throw new Error("No se pudo determinar el cupo de secciones del plan. Revisá su configuración.");
         }
         // Prioridades comerciales en la misma solicitud de identidad: cero consultas extra.
@@ -1585,7 +1582,7 @@
           if (!section) return;
           var group = byId[section.m].group || section.m.replace(/-[^-]+$/, "");
           if (seenGroups.has(group)) return;
-          if (group !== "donde-nos-encontramos" && sections.filter(function (entry) { return (byId[entry.m].group || entry.m.replace(/-[^-]+$/, "")) !== "donde-nos-encontramos"; }).length >= included - 1) return;
+          if (group !== "donde-nos-encontramos" && sections.filter(function (entry) { return (byId[entry.m].group || entry.m.replace(/-[^-]+$/, "")) !== "donde-nos-encontramos"; }).length >= (Number.isFinite(included) ? included - 1 : 6)) return;
           seenGroups.add(group);
           sections.push(section);
           explanations.push({ name: group, reason: reason });
@@ -4384,7 +4381,7 @@
     var limit = state.landingId && state.planId === state.originalPlanId && state.planIncluded ?
       state.planIncluded : selected && selected.secciones || legacy && legacy.secciones || 0;
     var planName = selected && selected.nombre || legacy && legacy.plan || "";
-    if (!limit) return { text: "", extra: 0 };
+    if (!limit) return { text: "Web a medida: acordá el alcance en la propuesta comercial. Los componentes interiores se pueden reutilizar; el header y hero requieren un diseño original.", extra: 0 };
     var count = countPlanSections(state.items);
     var extra = Math.max(0, count - limit);
     return { extra: extra, text: "Plan de esta landing: " + planName + ". " + count + " de " + limit +
@@ -4400,7 +4397,6 @@
     var out = [];
     if (!state.clienteId) out.push({ key: "client", text: "Elegí el cliente" });
     if (!state.name.trim()) out.push({ key: "name", text: "Ponele un nombre" });
-    if (!state.planId) out.push({ key: "plan", text: "Elegí el plan de esta landing" });
     if (!state.items.length) out.push({ key: "items", text: "Sumá módulos" });
     if (state.colores && state.colores.acento && contrastRatio(sharedModuleColors().botonTexto || "#ffffff", effectiveColors().acento) < 4.5) {
       out.push({ key: "colors", text: "Ajustá el color de los botones para llegar a 4.5:1" });
@@ -4507,14 +4503,22 @@
     if (state.clienteId && !currentClient()) state.clienteId = null;
     clientSelect.value = state.clienteId ? String(state.clienteId) : "";
     if (!state.planId && state.clienteId && !state.landingId) state.planId = (currentClient() || {}).plan || "";
-    landingPlanSelect.value = state.planId || "";
+    fillPlanOptions(landingPlanSelect, state.planId);
+  }
+
+  function fillPlanOptions(select, chosen) {
+    var value = chosen || "";
+    select.replaceChildren();
+    if (!value) select.add(new Option("Web a medida", ""));
+    var previous = landingPlans.find(function (p) { return p.id === value; });
+    if (value) select.add(new Option((previous ? previous.nombre : value) + " · plan histórico", value));
+    select.value = value;
   }
 
   function loadLandingPlans() {
     return api("GET", "/api/planes").then(function (list) {
       landingPlans = Array.isArray(list) ? list : [];
-      landingPlanSelect.replaceChildren(new Option("Elegí un plan", ""));
-      landingPlans.forEach(function (p) { landingPlanSelect.add(new Option(p.nombre + " · " + p.secciones + " secciones", p.id)); });
+      fillPlanOptions(landingPlanSelect, state.planId);
     });
   }
 
@@ -4588,7 +4592,7 @@
     nameInput.value = state.name;
     renderDesc(true);
     clientSelect.value = String(state.clienteId);
-    landingPlanSelect.value = state.planId;
+    fillPlanOptions(landingPlanSelect, state.planId);
     paintClientBrand();
     update();
     if (missingModulesText()) say(missingModulesText() + " No la guardes hasta que vuelvan a estar.", "warn");
@@ -4710,7 +4714,7 @@
     if (!state.planId) state.planId = (clients.find(function(c){ return c.id === id; }) || {}).plan || "";
     state.name = name;
     clientSelect.value = String(id);
-    landingPlanSelect.value = state.planId;
+    fillPlanOptions(landingPlanSelect, state.planId);
     nameInput.value = name;
     assignDialog.close();
     renderMode();
@@ -4845,7 +4849,7 @@
     nameInput.value = "";
     renderDesc(true);
     clientSelect.value = state.clienteId ? String(state.clienteId) : "";
-    landingPlanSelect.value = state.planId;
+    fillPlanOptions(landingPlanSelect, state.planId);
     search.value = "";
     showTab("add");
     update();
@@ -4864,7 +4868,7 @@
       state.planId = (currentClient() || {}).plan || "";
       if (!state.items.length) state.colores = inheritClientBrand(currentClient(), deriveColors((currentClient() || {}).color_primario, "claro"));
     }
-    landingPlanSelect.value = state.planId;
+    fillPlanOptions(landingPlanSelect, state.planId);
     renderMode();
     renderPreview();
     saveDraft();

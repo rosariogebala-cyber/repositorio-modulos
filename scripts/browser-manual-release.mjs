@@ -66,6 +66,7 @@ try {
       // Registrar el alojamiento en la ficha real de QA, sin acceder a dominios externos.
       const hostingPage = await context.newPage();
       hostingPage.on('pageerror', e => errors.push(String(e)));
+      hostingPage.on('dialog', d => d.type() === 'confirm' ? d.accept() : d.dismiss());
       const profile = await hostingPage.goto(base.origin + '/maquetas/cliente.html?id=' + process.env.QA_CLIENT_ID);
       assert.equal(profile.status(),200);
       const hosting = hostingPage.locator('[data-hosting]');
@@ -87,6 +88,26 @@ try {
       await hosting.locator('[data-hosting-summary]').scrollIntoViewIfNeeded();
       assert.ok(await hosting.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Desborde horizontal de alojamiento');
       await hostingPage.screenshot({path:'manual-release-hosting-'+width+'.png'});
+      // Una propuesta comercial sin planes ni cobros automáticos.
+      const proposal = hostingPage.locator('[data-commercial-proposal]');
+      await proposal.getByText('Propuestas actualizadas.',{exact:true}).waitFor();
+      await proposal.locator('[data-proposal-select]').selectOption('');
+      const quote = proposal.locator('[data-proposal-form]');
+      await quote.locator('[name=titulo]').fill('Propuesta QA ' + width);
+      await quote.locator('[name=alcance]').fill('Header y hero originales, implementación y publicación.');
+      await quote.locator('[name=mantenimiento]').fill('Alojamiento y soporte acordados.');
+      await quote.locator('[name=condiciones]').fill('50% al empezar, 50% antes de publicar.');
+      await quote.locator('[name=inicial_centavos]').fill('12345');
+      await quote.locator('[name=mensual_centavos]').fill('1234.50');
+      await quote.getByRole('button',{name:'Guardar borrador',exact:true}).click();
+      await proposal.getByText('Borrador guardado.',{exact:true}).waitFor();
+      await quote.getByRole('button',{name:'Registrar envío',exact:true}).click();
+      await proposal.getByText(/Envío registrado ·/).waitFor();
+      await quote.getByRole('button',{name:'Registrar aceptación',exact:true}).click();
+      await proposal.getByText(/Aceptación registrada ·/).waitFor();
+      assert.ok(await quote.locator('[name=inicial_centavos]').isDisabled());
+      assert.ok(await proposal.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Desborde horizontal del presupuesto');
+      await hostingPage.screenshot({path:'manual-release-proposal-'+width+'.png'});
       // Probar una edición real en el panel y verificar que no se pueda descargar el ZIP anterior.
       await editor.locator('input[type=file]').setInputFiles({name:'corregir.html',mimeType:'text/html',buffer:Buffer.from(source.replace('Versión estática de prueba.','Nueva versión.'))});
       await editor.getByRole('button',{name:'Guardar HTML privado'}).click();
@@ -102,7 +123,7 @@ try {
       await hostingPage.getByRole("tab",{name:"Resumen"}).click();
       assert.ok((await hostingPage.locator("[data-rg-summary]").innerText()).includes("Hero diseñado desde cero"));
       await hostingPage.close();
-      report.push({width, create:true, preview:true, approval:true, zip:true, hosting:true, approvalReset:true, horizontalOverflow:false});
+      report.push({width, create:true, preview:true, approval:true, zip:true, hosting:true, proposal:true, approvalReset:true, horizontalOverflow:false});
       console.log(width+'px: carga, preview, revisión, ZIP, alojamiento y edición verificados');
     } finally { await context.close(); }
   }

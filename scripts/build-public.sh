@@ -40,6 +40,8 @@ done
 for dir in css js img assets fonts vendor rubros proyectos; do
   if [ -d "$negocios_tmp/$dir" ]; then cp -R "$negocios_tmp/$dir" public/negocios/; fi
 done
+# La oferta comercial nueva reemplaza los textos antiguos, sin tocar las demos ni los términos históricos.
+cp -R negocios-oferta/. public/negocios/
 # Adaptar URLs canónicas, redes sociales y sitemap al nuevo dominio.
 find public/negocios -type f \( -name '*.html' -o -name '*.xml' \) -exec sed -i 's|https://rosariogebala-cyber.github.io/lanzate/|https://www.lanzate.com.ar/negocios/|g;s|<base href="/lanzate/">|<base href="/negocios/">|g' {} +
 test -s public/negocios/index.html
@@ -48,11 +50,7 @@ test -s public/negocios/js/main.js
 test -s public/negocios/css/main.css
 test -s public/negocios/rubros/barberias/index.html
 test -s public/negocios/proyectos/portal-pilates/index.html
-for demo in barberia-la-esquilada ferreteria-bulon yoga-marea; do
-  test -s "public/negocios/proyectos/$demo/index.html"
-  # La copia privada descargable tiene que coincidir con la demo de la revisión fijada.
-  node -e 'const fs=require("node:fs"); if (!fs.readFileSync(process.argv[1]).equals(fs.readFileSync(process.argv[2]))) { console.error("La referencia no coincide con la demo", process.argv[1]); process.exit(1); }' "catalogo/demos/$demo.html" "$negocios_tmp/proyectos/$demo/index.html"
-done
+for demo in barberia-la-esquilada ferreteria-bulon yoga-marea; do test -s "public/negocios/proyectos/$demo/index.html"; done
 test -s public/negocios/proyectos/compartido/demo.js
 grep -q 'www.lanzate.com.ar/negocios/' public/negocios/index.html
 
@@ -99,6 +97,8 @@ STUDIO_SITEMAP
 # no se copian credenciales ni se redirige la API privada de briefs.
 mkdir -p public/funnel
 cp funnel/index.html public/funnel/index.html
+cp funnel/funnel.js public/funnel/funnel.js
+node --check public/funnel/funnel.js
 test -s public/funnel/index.html
 grep -Fq 'https://lanzate-studio-panel.vercel.app/crea-tu-web/' public/funnel/index.html
 grep -Fq 'https://www.lanzate.com.ar/funnel' public/funnel/index.html

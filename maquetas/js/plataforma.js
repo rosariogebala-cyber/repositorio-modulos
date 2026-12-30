@@ -777,8 +777,9 @@
       var actions = li.querySelector(".lb-saved-actions");
       actions.querySelectorAll("a[href^='constructor.html'], button[data-act]").forEach(function (el) {
         if (el.dataset.act !== "duplicate" && el.dataset.act !== "manual") el.remove();
-        if (el.dataset.act === "duplicate" && !lp.disponible) el.remove();
+        if (el.dataset.act === "duplicate" && !lp.disponible && (!lp.borrador_estado || lp.borrador_estado === "sin_borrador")) el.remove();
       });
+      if (lp.manual_html) actions.insertAdjacentHTML("beforeend", icon("button", 'type="button" data-act="duplicate"', "bi-copy", "Copiar para otro cliente"));
       if (!lp.manual_html && lp.borrador_estado && lp.borrador_estado !== "sin_borrador") {
         actions.insertAdjacentHTML("beforeend", icon("a", 'href="/api/landings/' + lp.id + '/borrador/vista" target="_blank" rel="noopener"', "bi-eye", "Abrir borrador privado"));
       }
@@ -1279,7 +1280,7 @@
               '<p class="cf-kicker">' + esc(c.rubro || "Cliente") + "</p>" +
               "<h2>" + esc(c.nombre) + "</h2>" +
               '<p class="cf-hero-meta">' + status(c) +
-                '<span class="cf-pill' + (plan ? " is-plan" : "") + '"><i class="bi bi-stars" aria-hidden="true"></i> ' + esc(plan ? "Plan " + plan.nombre : "Sin plan") + "</span>" +
+                '<span class="cf-pill' + (plan ? " is-plan" : "") + '"><i class="bi bi-stars" aria-hidden="true"></i> ' + esc(plan ? "Plan " + plan.nombre : "A medida") + "</span>" +
                 '<span class="cf-pill"><i class="bi bi-' + (c.tipo_cliente === "demo" ? "easel" : "patch-check") + '" aria-hidden="true"></i> ' + (c.tipo_cliente === "demo" ? "Demo" : "Cliente real") + "</span>" +
                 (since ? '<span class="cf-since">Cliente desde ' + esc(since) + "</span>" : "") +
               "</p>" +
@@ -1349,7 +1350,7 @@
         '<div class="cf-col">' +
 
           '<section class="cf-card cf-plan" aria-labelledby="pf-plan">' +
-            '<div class="cf-card-head"><span class="cf-icon"><i class="bi bi-stars" aria-hidden="true"></i></span><div><h2 id="pf-plan">Plan</h2>' +
+            '<div class="cf-card-head"><span class="cf-icon"><i class="bi bi-stars" aria-hidden="true"></i></span><div><h2 id="pf-plan">Modelo comercial</h2>' +
             "<p>" + esc(venceText) + "</p></div></div>" +
             (plan
               ? '<div class="cf-plan-name"><strong>' + esc(plan.nombre) + "</strong>" + (plan.mensual ? "<span>" + esc(money(plan.mensual)) + " / mes</span>" : "") + "</div>" +
@@ -1359,8 +1360,8 @@
                   '<li class="' + (plan.turnos ? "" : "is-off") + '"><i class="bi bi-' + (plan.turnos ? "check-circle-fill" : "x-circle") + '" aria-hidden="true"></i> Reserva de turnos</li>' +
                   '<li class="' + (plan.medicion ? "" : "is-off") + '"><i class="bi bi-' + (plan.medicion ? "check-circle-fill" : "x-circle") + '" aria-hidden="true"></i> Analytics y Píxel de Meta</li>' +
                 "</ul>"
-              : '<p class="cf-empty">Sin plan: no tiene límites. Sirve para demos y pruebas.</p>') +
-            '<details class="cf-details"><summary>Cambiar plan o vencimiento</summary>' +
+              : '<p class="cf-empty">Web a medida. Definí alcance, implementación y mantenimiento en Propuesta a medida.</p>') +
+            '<details class="cf-details"' + (c.plan ? '' : ' hidden') + '><summary>Plan histórico y vencimiento</summary>' +
               '<form class="cf-form" data-pf-plan>' +
                 '<label>Plan <select name="plan"><option value="">Sin plan</option>' + PLANS.map(function (p) {
                   return '<option value="' + esc(p.id) + '">' + esc(p.nombre) + "</option>";

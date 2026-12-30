@@ -87,16 +87,16 @@ def save(s, data, landing_id=None):
             slug = s.slugify(name)
             if any(r["cliente_id"] == client["id"] and r["slug"] == slug for r in db["landings"]):
                 raise s.ApiError(409, "Ya existe una landing con ese nombre para este cliente.")
-            plan_id = content.get("plan_id") or client.get("plan")
+            plan_id = content.get("plan_id") or client.get("plan") or ""
             plan = next((p for p in (s.read_data("planes", {}).get("planes") or [])
                          if p.get("id") == plan_id), None)
-            if not plan:
-                raise s.ApiError(400, "Seleccioná un plan válido.")
+            if plan_id and not plan:
+                raise s.ApiError(400, "El plan histórico no es válido.")
             stamp = s.now_ms()
             row = {"id": s.next_id(db["landings"]), "cliente_id": client["id"], "nombre": name,
                    "slug": slug, "creado": stamp, "actualizado": stamp,
                    "html": "", "items": [], "estilo": "", "ejemplo": False,
-                   "plan_id": plan_id, "plan_condiciones": dict(plan)}
+                   "plan_id": plan_id, "plan_condiciones": dict(plan) if plan else None}
             db["landings"].append(row)
         landing_id = row["id"]
         row["borrador_estado"] = "borrador"
@@ -167,9 +167,9 @@ def quality_errors(s, landing_id, draft):
     plan_id = content.get("plan_id") or row.get("plan_id") or client.get("plan")
     plan = next((p for p in (s.read_data("planes", {}).get("planes") or [])
                  if p.get("id") == plan_id), None)
-    if not plan:
-        errors.append("el plan no está configurado")
-    elif len(s.content_sections(items)) > int(plan.get("secciones") or 0) and not draft.get("extras_aprobados"):
+    if plan_id and not plan:
+        errors.append("el plan histórico no está configurado")
+    elif plan and len(s.content_sections(items)) > int(plan.get("secciones") or 0) and not draft.get("extras_aprobados"):
         errors.append("hay secciones adicionales sin aprobación comercial")
     public_html = s.publish_html(html, items, s.logo_ref(client))
     rendered = s.accessible_landing(public_html, content.get("nombre") or "",
@@ -281,7 +281,7 @@ def qa_summary(s, landing_id):
     if len(html.encode("utf-8")) > 1_000_000:
         warnings.append("El documento HTML supera 1 MB; revisá imágenes incrustadas y peso de página.")
     return {"apto_para_revision": not errors, "errores": errors, "advertencias": warnings,
-            "plan": plan.get("nombre") if plan else "",
+            "plan": plan.get("nombre") if plan else "A medida",
             "secciones": sections, "limite": int(plan.get("secciones") or 0) if plan else 0,
             "extras_aprobados": bool(draft.get("extras_aprobados")),
             "estado": draft.get("estado"), "revision": draft.get("revision"),

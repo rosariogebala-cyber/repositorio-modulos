@@ -20,6 +20,7 @@ import datetime
 import draft_workflow
 import brand_manual
 import client_management
+import commercial_proposals
 import hosting_management
 import studio_panel
 import catalog_demos
@@ -83,6 +84,7 @@ ABS_REF = re.compile(r"""(?<=["'(\s,=])/(?=(?:maquetas|assets|l|privacidad|termi
 ROUTES = [
     (re.compile(r"^/api/gestion/clientes$"), "gestion-clientes"),
     (re.compile(r"^/api/clientes/(\d+)/alojamientos$"), "alojamientos"),
+    (re.compile(r"^/api/clientes/(\d+)/propuestas-comerciales$"), "propuestas-comerciales"),
     (re.compile(r"^/api/gestion/clientes/(\d+)$"), "gestion-cliente"),
     (re.compile(r"^/api/gestion/clientes/(\d+)/movimientos$"), "gestion-movimientos"),
     (re.compile(r"^/api/clientes/reinicio$"), "reinicio-clientes"),
@@ -2169,6 +2171,7 @@ def delete_client(client_id):
         db["clientes"].remove(row)
     FILES.delete("modulos", "l/" + row["slug"])
     FILES.delete("datos", client_management.path(client_id))
+    FILES.delete("datos", commercial_proposals.path(client_id))
     FILES.delete("datos", hosting_management.path(client_id))
     FILES.delete("datos", "marca/%s" % client_id)
     FILES.delete("datos", "pedidos/" + row["slug"])  # las fotos de sus pedidos también se borran
@@ -2557,8 +2560,11 @@ def duplicate_landing(landing_id, target_id=None):
         row = find_landing(db, landing_id)
         source_client = landing_client(db, row)
         client = find_client(db, target_id if target_id is not None else row["cliente_id"])
-        if not row.get("html"):
-            raise ApiError(400, "La landing original todavía no fue publicada.")
+        detached = row.get("cliente_id") is None and row.get("ruta_cliente")
+        archived_draft = draft_workflow.read(sys.modules[__name__], landing_id) if detached else None
+        source_content = archived_draft.get("contenido", {}) if archived_draft else row
+        if not source_content.get("html"):
+            raise ApiError(400, "La landing original no tiene HTML disponible.")
         taken = {l["slug"] for l in db["landings"] if l["cliente_id"] == client["id"]}
         n = 1
         while True:
@@ -2567,19 +2573,22 @@ def duplicate_landing(landing_id, target_id=None):
             if slug not in taken:
                 break
             n += 1
-        html = re.sub(r"<title>.*?</title>", lambda m: "<title>" + escape(nombre) + "</title>", row["html"], count=1, flags=re.S)
+        html = re.sub(r"<title>.*?</title>", lambda m: "<title>" + escape(nombre) + "</title>", source_content["html"], count=1, flags=re.S)
+        manual_copy = bool(detached and (row.get("manual_html") or not source_content.get("items")))
         if client["id"] != source_client["id"]:
             # No se copian medición, aliases, historial ni estado de publicación del negocio anterior.
             # El plan del destino prevalece; el de origen solo sirve como propuesta inicial del borrador.
             content = {"cliente_id": client["id"], "nombre": nombre, "html": html,
-                       "items": row.get("items") or [], "estilo": row.get("estilo") or "",
-                       "ignorados": row.get("ignorados") or [], "descripcion": row.get("descripcion") or "",
-                       "animacion": row.get("animacion") or "",
-                       "plan_id": client.get("plan") or (row.get("plan_id") if source_client["id"] is not None else "") or source_client.get("plan")}
+                       "items": source_content.get("items") or [], "estilo": source_content.get("estilo") or "",
+                       "ignorados": source_content.get("ignorados") or [], "descripcion": source_content.get("descripcion") or "",
+                       "animacion": source_content.get("animacion") or "",
+                       "plan_id": client.get("plan") or ""}
         else:
             content = None
     if content is not None:
         # La revisión humana permite adaptar marca, contactos e imágenes antes de publicar.
+        if manual_copy:
+            return manual_html.create(sys.modules[__name__], content)
         return draft_workflow.save(sys.modules[__name__], content)
     with store("clientes", "landings") as db:
         row = find_landing(db, landing_id)
@@ -4454,6 +4463,11 @@ class Handler(SimpleHTTPRequestHandler):
                 return remove_change_request(ident, int_value((query.get("fecha") or ["0"])[0], None, "La fecha del pedido no es válida."))
         if name == "publicar" and method == "POST":
             return publish(self.read_json())
+        if name == "propuestas-comerciales":
+            if method == "GET":
+                return commercial_proposals.get(sys.modules[__name__], ident)
+            if method in ("POST", "PUT"):
+                return commercial_proposals.mutate(sys.modules[__name__], ident, self.read_json(), create=method == "POST")
         if name == "alojamientos":
             if method == "GET":
                 return hosting_management.get(sys.modules[__name__], ident)

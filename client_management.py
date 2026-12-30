@@ -56,7 +56,7 @@ def client_timeline(client, landings, info):
         if type(timestamp) is int and timestamp > 0:
             events.append({"tipo": "landing", "estado": "creada", "fecha": timestamp,
                            "titulo": "Landing creada: " + str(item["nombre"])[:120],
-                           "detalle": (item.get("plan_id") or client.get("plan") or "Sin plan"),
+                           "detalle": (item.get("plan_id") or client.get("plan") or "A medida"),
                            "landing_id": item["id"]})
         updated = item.get("actualizado")
         if type(updated) is int and updated > (timestamp if type(timestamp) is int else 0):
@@ -112,7 +112,7 @@ def get(s, client_id):
     data["solicitudes_pendientes"] = pending
     data["landings"] = [{
         "id": row["id"], "nombre": row["nombre"], "slug": row["slug"],
-        "plan": (s.landing_plan(row, client) or {}).get("nombre") or "Sin plan",
+        "plan": (s.landing_plan(row, client) or {}).get("nombre") or "A medida",
         "plan_id": row.get("plan_id") or client.get("plan") or "",
         "publicada": bool(row.get("html")),
         "estado_borrador": row.get("borrador_estado") or "sin_borrador",
@@ -305,7 +305,7 @@ def dashboard(s):
             "publicadas": sum(bool(l.get("html")) for l in rows),
             "externas_registradas": sum(r.get("estado") == "publicada_externa" for r in hosting),
             "planes": [dict(id=l["id"], nombre=l["nombre"],
-                            plan=(s.landing_plan(l, c) or {}).get("nombre") or "Sin plan",
+                            plan=(s.landing_plan(l, c) or {}).get("nombre") or "A medida",
                             estado=l.get("borrador_estado") or "sin_borrador") for l in rows],
             "solicitudes_pendientes": sum(p.get("estado") == "pendiente" for p in (c.get("pedidos") or [])),
             "pagos_pendientes": len(pending), "pagos_vencidos": sum(m["vencimiento"] < today.isoformat() for m in pending),
