@@ -91,6 +91,14 @@ cat > public/sitemap.xml <<'STUDIO_SITEMAP'
 </urlset>
 STUDIO_SITEMAP
 
+# Formulario público recuperado de producción. Su base apunta al backend de Studio;
+# no se copian credenciales ni se redirige la API privada de briefs.
+mkdir -p public/funnel
+cp funnel/index.html public/funnel/index.html
+test -s public/funnel/index.html
+grep -Fq 'https://lanzate-studio-panel.vercel.app/crea-tu-web/' public/funnel/index.html
+grep -Fq 'https://www.lanzate.com.ar/funnel' public/funnel/index.html
+
 # Robots del dominio: no sustituye la autenticación de zonas privadas.
 cat > public/robots.txt <<'ROBOTS'
 User-agent: *

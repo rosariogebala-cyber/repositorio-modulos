@@ -175,6 +175,24 @@ class LandingQuality(TestCase):
         self.assertEqual(server.data_repo("clientes"), "datos")
         self.assertEqual(server.data_repo("landings"), "datos")
 
+    def test_public_funnel_is_included_in_the_build(self):
+        import json
+        doc = html.parse(str(ROOT / "funnel" / "index.html"))
+        self.assertEqual(doc.xpath("//head/base/@href"),
+                         ["https://lanzate-studio-panel.vercel.app/crea-tu-web/"])
+        self.assertEqual(doc.xpath("//link[@rel='canonical']/@href"),
+                         ["https://www.lanzate.com.ar/funnel"])
+        self.assertIn("../js/brief-api.js", doc.xpath("//script/@src"))
+        self.assertIn("funnel.js", doc.xpath("//script/@src"))
+        self.assertEqual(len(doc.xpath("//main")), 1)
+        config = json.loads((ROOT / "vercel.json").read_text())
+        routes = {r["source"]: r["destination"] for r in config["rewrites"]}
+        for source in ("/funnel", "/funnel/"):
+            self.assertEqual(routes[source], "/funnel/index.html")
+        build = (ROOT / "scripts" / "build-public.sh").read_text()
+        self.assertIn("cp funnel/index.html public/funnel/index.html", build)
+        self.assertIn("test -s public/funnel/index.html", build)
+
     def test_site_config_parses(self):
         sample = """window.SITE = {
   marca: "Lanzate", // comentario
