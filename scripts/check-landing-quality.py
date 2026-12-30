@@ -200,7 +200,9 @@ class LandingQuality(TestCase):
         import catalog_demos
         config = json.loads((ROOT / "vercel.json").read_text())
         files = config["functions"]["api/index.py"]["includeFiles"]
-        self.assertIn("catalog_demos.py", files)
+        # Vercel acepta el nombre explícito o el glob corto *.py, que también empaqueta catalog_demos.py.
+        self.assertTrue("catalog_demos.py" in files or "*.py" in files, files)
+        self.assertTrue((ROOT / "catalog_demos.py").is_file())
         self.assertIn("catalogo/demos/*.html", files)
         self.assertIn("propuestas/*.html", files)
         entries = catalog_demos.list_entries(ROOT)
