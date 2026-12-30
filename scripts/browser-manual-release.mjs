@@ -7,7 +7,9 @@ assert.equal(base.hostname, '127.0.0.1');
 assert.equal(base.protocol, 'https:');
 const source = '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>QA manual</title><meta name="description" content="Web ficticia QA"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main><h1>Web ficticia QA</h1><p>Versión estática de prueba.</p></main></body></html>';
 const allowedStatic = new Set(['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net']);
-const browser = await chromium.launch();
+// Solo el servidor de QA en loopback utiliza un certificado autofirmado.
+// Chromium no aplica ignoreHTTPSErrors del contexto al gestor de descargas.
+const browser = await chromium.launch({args:['--ignore-certificate-errors']});
 const report = [];
 try {
   for (const width of [1440, 375]) {
@@ -47,9 +49,13 @@ try {
       const box = await editor.boundingBox();
       assert.ok(box.x>=0 && box.x+box.width<=width+1,'Diálogo fuera de pantalla');
       await page.screenshot({path:'manual-release-'+width+'.png'});
+      const target = new URL(await el.getAttribute('href'),base.origin);
+      const packageResponse = await context.request.get(target.href);
+      assert.equal(packageResponse.status(),200);
+      assert.match(packageResponse.headers()['content-disposition'],/-publicacion\.zip"/);
       const [download] = await Promise.all([page.waitForEvent('download'),el.click()]);
-      assert.match(download.suggestedFilename(),/-publicacion\.zip$/);
       assert.equal(await download.failure(), null);
+      assert.match(download.suggestedFilename(),/-publicacion\.zip$/);
       const zip = await fs.readFile(await download.path());
       assert.equal(zip.subarray(0,4).toString('hex'),'504b0304');
       assert.deepEqual(errors,[]);

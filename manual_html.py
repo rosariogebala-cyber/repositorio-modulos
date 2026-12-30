@@ -265,7 +265,7 @@ def release_package(s, landing_id, revision):
 2. Usá un dominio de cliente u origen independiente de la administración de Lánzate, con HTTPS. No uses el dominio del panel ni su carpeta de landings.
 3. Confirmá que el HTML coincide con VERSION.json. El hash SHA-256 identifica exactamente la revisión aprobada.
 4. Probá la web real en computadora y móvil: imágenes, fuentes, navegación, formularios, analítica, consentimiento, SEO y accesibilidad.
-5. El ZIP no crea ni publica un alojamiento, no incluye credenciales, DNS, servicios de backend ni archivos JS/CSS separados.
+5. El ZIP no crea ni publica un alojamiento ni agrega credenciales, DNS, servicios de backend o archivos JS/CSS separados. Verificá que tu HTML original no contenga credenciales privadas.
 6. Conservá este ZIP fuera del directorio público para poder volver a la versión anterior de tu web.
 """
     out = io.BytesIO()
