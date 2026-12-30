@@ -20,6 +20,7 @@ import datetime
 import draft_workflow
 import brand_manual
 import client_management
+import hosting_management
 import studio_panel
 import catalog_demos
 import manual_html
@@ -81,6 +82,7 @@ ABS_REF = re.compile(r"""(?<=["'(\s,=])/(?=(?:maquetas|assets|l|privacidad|termi
 
 ROUTES = [
     (re.compile(r"^/api/gestion/clientes$"), "gestion-clientes"),
+    (re.compile(r"^/api/clientes/(\d+)/alojamientos$"), "alojamientos"),
     (re.compile(r"^/api/gestion/clientes/(\d+)$"), "gestion-cliente"),
     (re.compile(r"^/api/gestion/clientes/(\d+)/movimientos$"), "gestion-movimientos"),
     (re.compile(r"^/api/clientes$"), "clientes"),
@@ -2093,6 +2095,7 @@ def delete_client(client_id):
         db["clientes"].remove(row)
     FILES.delete("modulos", "l/" + row["slug"])
     FILES.delete("datos", client_management.path(client_id))
+    FILES.delete("datos", hosting_management.path(client_id))
     FILES.delete("datos", "marca/%s" % client_id)
     FILES.delete("datos", "pedidos/" + row["slug"])  # las fotos de sus pedidos también se borran
     return row["nombre"]
@@ -2521,6 +2524,7 @@ def delete_landing(landing_id):
         FILES.delete("modulos", "l/" + old)
     FILES.delete("datos", versions_path(row["id"]))
     FILES.delete("datos", draft_workflow.path(row["id"]))
+    hosting_management.remove(sys.modules[__name__], client["id"], row)
     write_site_files()
     return row["nombre"]
 
@@ -4357,6 +4361,11 @@ class Handler(SimpleHTTPRequestHandler):
                 return remove_change_request(ident, int_value((query.get("fecha") or ["0"])[0], None, "La fecha del pedido no es válida."))
         if name == "publicar" and method == "POST":
             return publish(self.read_json())
+        if name == "alojamientos":
+            if method == "GET":
+                return hosting_management.get(sys.modules[__name__], ident)
+            if method == "PUT":
+                return hosting_management.save(sys.modules[__name__], ident, self.read_json())
         if name == "gestion-clientes" and method == "GET":
             return client_management.dashboard(sys.modules[__name__])
         if name == "gestion-cliente":

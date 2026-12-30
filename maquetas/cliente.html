@@ -13,7 +13,7 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
   <link href="css/lanzate.css?v=marca-2" rel="stylesheet">
   <link href="css/gestion-clientes.css?v=360-1" rel="stylesheet">
-  <link href="css/panel.css?v=html-release-2" rel="stylesheet">
+  <link href="css/panel.css?v=hosting-1" rel="stylesheet">
 </head>
 <body class="lib-page pf-page" data-page="cliente">
   <a class="lib-skip-link" href="#contenido-principal">Saltar al contenido</a>
@@ -37,6 +37,7 @@
         <a href="#gc360Overview">Resumen</a>
         <a href="#gc360Alerts">Alertas</a>
         <a href="#gcSiteSummaryTitle">Landings y planes</a>
+        <a href="#gcHostingTitle">Dominio y hosting</a>
         <a href="#gc360Requests">Solicitudes</a>
         <a href="#gcFinanceTitle">Pagos</a>
         <a href="#gc360Timeline">Actividad</a>
@@ -85,6 +86,33 @@
       <ul class="lb-saved" data-pf-landings></ul>
       <p class="pf-empty" data-pf-landings-empty hidden>Este cliente todavía no tiene landings. Creá la primera con «Nueva landing».</p>
     </section>
+    <section class="gc-panel lz-hosting" data-hosting aria-labelledby="gcHostingTitle">
+      <div class="gc-panel-head"><div><h2 id="gcHostingTitle">Dominio, hosting y publicación</h2><p class="gc-muted">Registro manual por web. No cambia el DNS, no contrata servicios ni comprueba el sitio automáticamente.</p></div>
+      <button class="btn-nx-outline btn-sm" type="button" data-hosting-refresh>Actualizar</button></div>
+      <p role="status" aria-live="polite" data-hosting-msg>Cargando alojamientos…</p>
+      <div data-hosting-content hidden>
+        <label class="lz-hosting-select">Web <select class="lb-input" data-hosting-web></select></label>
+        <div class="lz-hosting-state" data-hosting-summary role="status"></div>
+        <form data-hosting-form class="lz-hosting-grid">
+          <label>Estado externo<select class="lb-input" name="estado">
+            <option value="sin_configurar">Sin configurar</option><option value="preparacion">En preparación</option><option value="dns_pendiente">DNS pendiente</option><option value="publicada_externa">Publicada externamente (registro manual)</option><option value="pausada">Pausada</option>
+          </select></label>
+          <label>Proveedor de hosting<select class="lb-input" name="proveedor">
+            <option value="sin_definir">Sin definir</option><option value="hostinger">Hostinger</option><option value="vercel">Vercel</option><option value="otro">Otro</option>
+          </select></label>
+          <label data-hosting-other hidden>Nombre del proveedor<input class="lb-input" name="otro_proveedor" maxlength="80"></label>
+          <label>Titular del dominio<select class="lb-input" name="titular"><option value="sin_definir">Sin definir</option><option value="cliente">Cliente</option><option value="lanzate">Lánzate</option></select></label>
+          <label>Dominio (sin HTTPS)<input class="lb-input" name="dominio" placeholder="negocio.com.ar" maxlength="253" autocapitalize="none" spellcheck="false"></label>
+          <label>URL pública HTTPS<input class="lb-input" name="url_publica" type="url" placeholder="https://negocio.com.ar/" maxlength="1000"></label>
+          <label>Renovación del dominio<input class="lb-input" name="renovacion_dominio" type="date"></label>
+          <label>Renovación del hosting<input class="lb-input" name="renovacion_hosting" type="date"></label>
+          <label>Fecha de publicación<input class="lb-input" name="fecha_publicacion" type="date"></label>
+          <label class="lz-hosting-wide lz-hosting-check" data-hosting-confirm hidden><input type="checkbox" name="confirmado"> Confirmo que abrí y comprobé personalmente la URL pública.</label>
+          <label class="lz-hosting-wide lz-hosting-check" data-hosting-update hidden><input type="checkbox" name="actualizar_revision"> Confirmo que subí el ZIP de la nueva revisión aprobada.</label>
+          <div class="lz-hosting-wide lz-hosting-actions"><button class="btn-nx btn-sm" type="submit">Guardar alojamiento</button><a class="btn-nx-outline btn-sm" data-hosting-link target="_blank" rel="noopener noreferrer" hidden>Abrir web registrada</a></div>
+        </form>
+      </div>
+    </section>
     <section class="gc-profile" data-gc-profile aria-labelledby="gcCommercialTitle">
       <h2 id="gcCommercialTitle">Gestión comercial y seguimiento</h2>
       <p class="gc-status" data-gc-profile-status role="status" aria-live="polite">Cargando datos comerciales…</p>
@@ -131,6 +159,7 @@
   </main>
 
   <script src="js/plataforma.js?v=html-release-2"></script>
-  <script src="js/gestion-clientes.js?v=unificado-1"></script>
+  <script src="js/gestion-clientes.js?v=hosting-1"></script>
+  <script src="js/alojamientos.js?v=hosting-1"></script>
 </body>
 </html>

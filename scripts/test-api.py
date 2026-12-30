@@ -705,6 +705,74 @@ class ApiTest(unittest.TestCase):
                 self.team.call("DELETE", "/api/landings/%d" % copy["id"])
             self.team.call("DELETE", "/api/clientes/%d" % client["id"])
 
+
+    def test_hosting_record_manual_release_and_renewal_alerts(self):
+        anon = Client(self.base, "10.0.8.25")
+        source = '<!doctype html><html lang="es"><head><title>Web QA</title><meta name="description" content="Web ficticia QA"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main><h1>Hosting QA</h1></main></body></html>'
+        status, client = self.team.call("POST", "/api/clientes", {"nombre": "Alojamiento QA", "tipo_cliente": "real"})
+        self.assertEqual(status, 200, client)
+        copy = None
+        endpoint = "/api/clientes/%d/alojamientos" % client["id"]
+        try:
+            status, copy = self.team.call("POST", "/api/landings/manual", {"cliente_id": client["id"], "nombre": "Web QA alojamiento", "html": source})
+            self.assertEqual(status, 200, copy)
+            lid, rev = copy["id"], copy["borrador_revision"]
+            path = "/api/landings/%d" % lid
+            self.assertEqual(anon.call("GET", endpoint)[0], 401)
+            status, initial = self.team.call("GET", endpoint)
+            self.assertEqual(status, 200, initial)
+            self.assertEqual(initial["webs"][0]["registro"], {})
+            self.assertEqual(initial["revision"], 0)
+            body = {"revision": 0, "landing_id": lid, "estado": "preparacion", "proveedor": "hostinger", "titular": "cliente", "dominio": "negocio-qa.com.ar", "url_publica": "https://negocio-qa.com.ar/", "renovacion_dominio": "2000-01-01", "renovacion_hosting": "2000-01-02", "fecha_publicacion": "", "revision_publicar": rev}
+            self.assertEqual(anon.call("PUT", endpoint, body)[0], 401)
+            self.assertEqual(self.team.call("PUT", endpoint, dict(body, dominio="www.lanzate.com.ar"))[0], 400)
+            self.assertEqual(self.team.call("PUT", endpoint, dict(body, url_publica="https://otra-web.com.ar/"))[0], 400)
+            self.assertEqual(self.team.call("PUT", endpoint, dict(body, landing_id=self.landing["id"]))[0], 404)
+            status, record = self.team.call("PUT", endpoint, body)
+            self.assertEqual(status, 200, record)
+            self.assertEqual(record["webs"][0]["registro"]["estado"], "preparacion")
+            self.assertEqual(self.team.call("PUT", endpoint, body)[0], 409)
+            saved = dict(body, revision=record["revision"], estado="publicada_externa", fecha_publicacion="2000-01-01")
+            self.assertEqual(self.team.call("PUT", endpoint, saved)[0], 400)
+            saved["confirmado"] = True
+            self.assertEqual(self.team.call("PUT", endpoint, saved)[0], 409)
+            self.assertEqual(self.team.call("POST", path + "/revision", {"revision":rev})[0], 200)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision":rev,"confirmado":True})[0], 200)
+            status, published = self.team.call("PUT", endpoint, saved)
+            self.assertEqual(status, 200, published)
+            self.assertEqual(published["webs"][0]["registro"]["revision_publicada"], rev)
+            self.assertFalse(published["webs"][0]["publicada_constructor"])
+            self.assertIsNone(sim.repo_file("repositorio-modulos", "l/%s/%s/index.html" % (client["slug"], copy["slug"])))
+            commercial = self.team.call("GET", "/api/gestion/clientes/%d" % client["id"])[1]
+            self.assertEqual(commercial["resumen_360"]["externas_registradas"], 1)
+            alerts = [a for a in commercial["alertas"] if a["tipo"] == "alojamiento"]
+            self.assertEqual(len(alerts), 2)
+            self.assertTrue(all(a["prioridad"] == 0 and a["url"].endswith("#gcHostingTitle") for a in alerts))
+            dashboard = self.team.call("GET", "/api/gestion/clientes")[1]
+            self.assertTrue(any(a["cliente_id"] == client["id"] and a["tipo"] == "alojamiento" for a in dashboard["alertas"]))
+            self.assertIsNotNone(sim.repo_file("lanzate-datos", "alojamientos/%d.json" % client["id"]))
+            self.assertIsNone(sim.repo_file("repositorio-modulos", "alojamientos/%d.json" % client["id"]))
+            status, edited = self.team.call("PUT", path + "/fuente", {"revision": rev, "html": source.replace("Hosting QA", "Hosting actualizado")})
+            self.assertEqual(status, 200, edited)
+            current = self.team.call("GET", endpoint)[1]
+            self.assertTrue(current["webs"][0]["actualizacion_pendiente"])
+            saved.update(revision=current["revision"], revision_publicar=edited["borrador_revision"], actualizar_revision=True)
+            self.assertEqual(self.team.call("PUT", endpoint, saved)[0], 409)
+            saved["actualizar_revision"] = False
+            status, metadata = self.team.call("PUT", endpoint, saved)
+            self.assertEqual(status, 200, metadata)
+            self.assertEqual(metadata["webs"][0]["registro"]["revision_publicada"], rev)
+            self.assertTrue(metadata["webs"][0]["actualizacion_pendiente"])
+            self.assertEqual(self.team.call("DELETE", path)[0], 200)
+            copy = None
+            self.assertEqual(self.team.call("GET", endpoint)[1]["webs"], [])
+            record_file = json.loads(sim.repo_file("lanzate-datos", "alojamientos/%d.json" % client["id"]))
+            self.assertEqual(record_file["webs"], {})
+        finally:
+            if copy and "id" in copy:
+                self.team.call("DELETE", "/api/landings/%d" % copy["id"])
+            self.team.call("DELETE", "/api/clientes/%d" % client["id"])
+
     def test_duplicate_to_another_client_creates_private_draft(self):
         status, target = self.team.call("POST", "/api/clientes", {
             "nombre": "Destino de copia QA", "tipo_cliente": "demo"})

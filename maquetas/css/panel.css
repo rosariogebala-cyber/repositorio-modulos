@@ -49,3 +49,5 @@
 .lz-release h3{font-size:1.15rem}
 .lz-release [data-manual-release-errors]{color:#a22626}
 .lz-release [data-manual-package]{justify-self:start}
+
+.lz-hosting{margin:24px 0;min-width:0;scroll-margin-top:16px}.lz-hosting [hidden]{display:none!important}.lz-hosting-select{display:grid;gap:6px;max-width:520px;font-weight:600}.lz-hosting-state{padding:12px;margin:12px 0;background:#f3f0fa;border-radius:10px;color:#343754;overflow-wrap:anywhere}.lz-hosting-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}.lz-hosting-grid label{display:grid;gap:5px;min-width:0;font-weight:600}.lz-hosting-grid input,.lz-hosting-grid select{min-width:0;width:100%}.lz-hosting-wide{grid-column:1/-1}.lz-hosting-grid .lz-hosting-check{display:flex;align-items:flex-start;gap:8px;font-weight:400}.lz-hosting-check input{width:auto;min-width:auto;margin-top:4px}.lz-hosting-actions{display:flex;flex-wrap:wrap;gap:12px}.lz-hosting [data-hosting-msg]{overflow-wrap:anywhere}.lz-hosting .is-error{color:#a22626}
