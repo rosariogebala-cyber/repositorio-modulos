@@ -16,7 +16,18 @@ async function api(method="GET",body,offset=0){
 function show(){ $("#loading").hidden=true;$("#list-error").textContent="";render();}
 async function load(reset=true){
   const data=await api("GET",null,reset?0:next||0);
-  rows=reset?data.briefs:[...rows,...data.briefs];next=data.next;if(!rows.some(r=>r.id===selected))selected=rows[0]?.id||"";show();
+  rows=reset?data.briefs:[...rows,...data.briefs];next=data.next;
+  try{
+    const response=await fetch("/api/clientes",{cache:"no-store"});
+    if(response.ok){
+      const clients=await response.json();
+      if(Array.isArray(clients)){
+        const linked=new Map(clients.filter(c=>c.brief_id).map(c=>[c.brief_id,c.id]));
+        for(const r of rows)if(linked.has(r.id))r.cliente_id=linked.get(r.id);
+      }
+    }
+  }catch{/* Los briefs siguen disponibles aunque Clientes no responda. */}
+  if(!rows.some(r=>r.id===selected))selected=rows[0]?.id||"";show();
 }
 function render(){
   $("#total").textContent=rows.length;$("#fresh").textContent=rows.filter(r=>r.status==="nuevo").length;
@@ -252,8 +263,21 @@ function renderDetail(){
     a.href=r.cliente_id?"cliente.html?id="+r.cliente_id:"clientes.html";
     link.append(a);d.append(link);
   }
+  if(!r.cliente_id&&r.status!=="archivado"){
+    const feedback=el("p","");feedback.setAttribute("role","status");
+    const add=btn("Crear ficha en Clientes","btn btn-ghost",async()=>{
+      add.disabled=true;feedback.textContent="Vinculando ficha…";
+      try{
+        const response=await fetch("/api/clientes/brief",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:r.id})});
+        const client=await response.json();
+        if(!response.ok)throw Error(client.error||"No se pudo vincular.");
+        r.cliente_id=client.id;renderDetail();
+      }catch(err){feedback.textContent=err.message;add.disabled=false;}
+    });
+    d.append(add,feedback);
+  }
   const use=btn("Usar una landing o demo","btn btn-ghost",()=>pickLandingForBrief(r));
-  d.append(use);
+  if(r.status!=="archivado")d.append(use);
   d.append(el("h2","","Historial"));const history=el("ul","crm-history");for(const entry of [...(r.history||[])].reverse()){const li=el("li","");li.append(el("strong","",labels[entry.status]||entry.status),el("span","",date(entry.at)));history.append(li);}d.append(history);
 }
 populateSelect($("#status-filter"),true);

@@ -149,6 +149,14 @@ class ApiTest(unittest.TestCase):
         sim.reset_redis()
 
     # --- Acceso ---------------------------------------------------------------------------
+    def test_import_brief_requires_auth_and_configured_bridge(self):
+        endpoint = "/api/clientes/brief"
+        before = sim.repo_file("lanzate-datos", "data/clientes.js")
+        self.assertEqual(Client(self.base, "10.0.8.6").call("POST", endpoint, {"id": "mal"} )[0], 401)
+        self.assertEqual(self.team.call("POST", endpoint, {"id": "mal"})[0], 400)
+        self.assertEqual(self.team.call("POST", endpoint, {"id": "00000000-0000-4000-8000-000000000001"})[0], 503)
+        self.assertEqual(before, sim.repo_file("lanzate-datos", "data/clientes.js"))
+
     def test_private_data_needs_team_session(self):
         anon = Client(self.base, "10.1.0.1")
         self.assertEqual(anon.call("GET", "/api/clientes")[0], 401)

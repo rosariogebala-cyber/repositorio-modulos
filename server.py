@@ -82,6 +82,7 @@ ROUTES = [
     (re.compile(r"^/api/gestion/clientes/(\d+)$"), "gestion-cliente"),
     (re.compile(r"^/api/gestion/clientes/(\d+)/movimientos$"), "gestion-movimientos"),
     (re.compile(r"^/api/clientes$"), "clientes"),
+    (re.compile(r"^/api/clientes/brief$"), "cliente-brief"),
     (re.compile(r"^/api/clientes/(\d+)/plan$"), "plan"),
     (re.compile(r"^/api/clientes/(\d+)/pedidos$"), "pedidos"),
     (re.compile(r"^/api/clientes/(\d+)$"), "cliente"),
@@ -2011,6 +2012,45 @@ def create_client(data):
         values["plan"] = values["plan_vence"] = ""
         values["creado"] = values["actualizado"] = now_ms()
         brand_manual.persist(sys.modules[__name__], values, data)
+        db["clientes"].append(values)
+    return client_dict(values, 0)
+
+
+def client_from_brief(brief_id):
+    """Vincula el ID de Studio a una sola ficha privada, incluso si se reintenta el pedido."""
+    if not isinstance(brief_id, str) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", brief_id):
+        raise ApiError(400, "El ID del brief no es válido.")
+    with store("clientes", save=False) as db:
+        existing = next((r for r in db["clientes"] if r.get("brief_id") == brief_id), None)
+        if existing:
+            return client_dict(existing)
+    try:
+        brief = studio_panel.find_brief(brief_id)
+    except studio_panel.BriefLookupError as err:
+        raise ApiError(err.status, str(err)) from None
+    if brief.get("status") == "archivado":
+        raise ApiError(409, "El brief está archivado.")
+    payload = brief.get("payload")
+    if not isinstance(payload, dict):
+        raise ApiError(502, "Studio devolvió un brief inválido.")
+    def field(key, limit=200):
+        value = payload.get(key)
+        return value.strip()[:limit] if isinstance(value, str) else ""
+    contact = field("contact")
+    phone = re.sub(r"[ ()-]", "", contact)
+    email = contact if EMAIL_RE.fullmatch(contact) else ""
+    phone = phone if re.fullmatch(r"\+[1-9][0-9]{7,14}", phone) else ""
+    values = clean_client({"nombre": field("business"), "rubro": field("sector"),
+                           "contacto": field("name") or (contact if not email and not phone else ""),
+                           "email": email, "telefono": phone,
+                           "tipo_cliente": "real" if brief.get("status") == "cliente" else "demo"})
+    with store("clientes") as db:
+        existing = next((r for r in db["clientes"] if r.get("brief_id") == brief_id), None)
+        if existing:
+            return client_dict(existing)
+        values.update(brief_id=brief_id, slug=unique_client_slug(db, values["nombre"]),
+                      id=next_id(db["clientes"]), logo="", plan="", plan_vence="",
+                      creado=now_ms(), actualizado=now_ms())
         db["clientes"].append(values)
     return client_dict(values, 0)
 
@@ -4287,6 +4327,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return client_management.save_settings(sys.modules[__name__], ident, self.read_json())
         if name == "gestion-movimientos" and method == "POST":
             return client_management.movement(sys.modules[__name__], ident, self.read_json())
+        if name == "cliente-brief" and method == "POST":
+            return client_from_brief(self.read_json().get("id"))
         if name == "clientes":
             if method == "GET":
                 return list_clients()

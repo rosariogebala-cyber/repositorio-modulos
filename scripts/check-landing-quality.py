@@ -175,6 +175,26 @@ class LandingQuality(TestCase):
         self.assertEqual(server.data_repo("clientes"), "datos")
         self.assertEqual(server.data_repo("landings"), "datos")
 
+    def test_brief_import_is_idempotent_and_uses_verified_payload(self):
+        from contextlib import contextmanager
+        db = {"clientes": []}
+        @contextmanager
+        def fake_store(*keys, save=True):
+            yield db
+        brief_id = "00000000-0000-4000-8000-000000000001"
+        brief = {"id": brief_id, "status": "nuevo", "payload": {"business": "Negocio QA",
+                 "sector": "Comercio", "name": "Persona QA", "contact": "qa@example.com", "notes": "privado"}}
+        with patch.object(server, "store", fake_store), patch.object(server.studio_panel, "find_brief", return_value=brief) as lookup:
+            first = server.client_from_brief(brief_id)
+            second = server.client_from_brief(brief_id)
+        self.assertEqual(first["id"], second["id"])
+        self.assertEqual(lookup.call_count, 1)
+        self.assertEqual(len(db["clientes"]), 1)
+        self.assertEqual(first["tipo_cliente"], "demo")
+        self.assertEqual(first["email"], "qa@example.com")
+        self.assertEqual(first["brief_id"], brief_id)
+        self.assertNotIn("privado", str(first))
+
     def test_public_funnel_is_included_in_the_build(self):
         import json
         doc = html.parse(str(ROOT / "funnel" / "index.html"))
