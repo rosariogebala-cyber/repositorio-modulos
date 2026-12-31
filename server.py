@@ -23,6 +23,7 @@ import client_management
 import commercial_proposals
 import hosting_management
 import studio_panel
+import legal_requests
 import catalog_demos
 import manual_html
 import secrets
@@ -4244,6 +4245,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_body(403, "Abrí el panel desde http://127.0.0.1".encode("utf-8"), "text/plain; charset=utf-8")
             return True
         path, query = self.route_path()
+        if path in (legal_requests.PUBLIC, legal_requests.PANEL):
+            legal_requests.dispatch(self, method, path, valid_session(self.cookie(COOKIE)), RECORD, counter_add, short_hash)
+            return True
         if path in studio_panel.ROUTES:
             studio_panel.dispatch(self, method, path, query, valid_session(self.cookie(COOKIE)))
             return True

@@ -30,7 +30,18 @@
       <p>Si corresponde conforme a la ley, podés revocar una contratación a distancia dentro del plazo legal de 10 días corridos, sin costo ni explicación.</p>
       <p>El derecho se rige por la Ley 24.240 y el Código Civil y Comercial. Se comunicará la identificación de la solicitud y las restituciones que correspondan conforme a la normativa aplicable.</p>
       <div class="regret-card">
-        <p>No necesitás iniciar sesión. Elegí un canal y envianos el mensaje. Podés indicar tu nombre y los datos de contacto de la contratación para identificarla.</p>
+        <form class="regret-form" id="legal-request">
+          <input type="hidden" name="tipo" value="arrepentimiento">
+          <label>Nombre y apellido<input name="nombre" autocomplete="name" required minlength="2" maxlength="120"></label>
+          <label>Email o teléfono de contacto<input name="contacto" required minlength="5" maxlength="160"></label>
+          <label>Nombre de tu negocio o referencia (opcional)<input name="referencia" maxlength="240"></label>
+          <p>Estos datos se usan para gestionar tu solicitud. Consultá nuestra <a href="privacidad.html">política de privacidad</a>.</p>
+          <button class="btn btn-primary btn-lg" type="submit" disabled>Registrar solicitud</button>
+        </form>
+        <p id="legal-status" role="status" tabindex="-1" aria-live="polite"></p>
+        <noscript><p>Para enviar este formulario se requiere JavaScript. Podés usar correo o WhatsApp sin iniciar sesión.</p></noscript>
+        <h2>Otros canales de atención</h2>
+        <p>Si preferís, también podés solicitarlo por correo o WhatsApp.</p>
         <div class="regret-actions">
           <a class="btn btn-primary btn-lg" href="mailto:rosariogebala@gmail.com?subject=Solicitud%20de%20arrepentimiento%20-%20L%C3%A1nzate&amp;body=Hola%2C%20solicito%20ejercer%20mi%20derecho%20de%20arrepentimiento%20respecto%20de%20una%20contrataci%C3%B3n%20con%20L%C3%A1nzate."><i class="bi bi-envelope"></i> Enviar por mail</a>
           <a class="btn btn-ghost btn-lg" href="https://wa.me/5491166035111?text=Hola%2C%20solicito%20ejercer%20mi%20derecho%20de%20arrepentimiento%20respecto%20de%20una%20contrataci%C3%B3n%20con%20L%C3%A1nzate."><i class="bi bi-whatsapp"></i> Enviar por WhatsApp</a>
@@ -86,5 +97,26 @@
   <script src="js/config.js?v=20261116f"></script>
   <script src="js/legal.js?v=20261116f"></script>
   <script src="js/medicion.js?v=20261116f"></script>
+<script>
+(() => {
+ const form=document.querySelector('#legal-request');
+ if(!form) return;
+ const status=document.querySelector('#legal-status'), button=form.querySelector('button');
+ let id;
+ try { id=crypto.randomUUID(); } catch { status.textContent='Tu navegador no admite este formulario. Usá correo o WhatsApp.';button.disabled=true;return; }
+ button.disabled=false;
+ form.addEventListener('submit',async e=>{
+   e.preventDefault();button.disabled=true;status.textContent='Registrando solicitud…';
+   const data=Object.fromEntries(new FormData(form));data.id=id;
+   try {
+     const res=await fetch('/api/legal/solicitudes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+     const result=await res.json();
+     if(!res.ok || !result.ok || typeof result.codigo!=='string') throw new Error(result.error||'No pudimos confirmar la solicitud. Reintentá o usá los otros canales.');
+     status.textContent='Solicitud registrada. Tu código de identificación es '+result.codigo+'. Guardalo para consultar el trámite.';
+     status.focus();form.querySelectorAll('input,button').forEach(el=>el.disabled=true);
+   } catch(e) {status.textContent=e.message==='Failed to fetch'?'No pudimos confirmar la solicitud. Reintentá o usá correo o WhatsApp.':(e.message||'No pudimos confirmar la solicitud.');button.disabled=false;status.focus();}
+ });
+})();
+</script>
 </body>
 </html>
