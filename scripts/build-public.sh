@@ -40,6 +40,8 @@ done
 for dir in css js img assets fonts vendor rubros proyectos; do
   if [ -d "$negocios_tmp/$dir" ]; then cp -R "$negocios_tmp/$dir" public/negocios/; fi
 done
+# La oferta comercial nueva reemplaza los textos antiguos, sin tocar las demos ni los términos históricos.
+cp -R negocios-oferta/. public/negocios/
 # Adaptar URLs canónicas, redes sociales y sitemap al nuevo dominio.
 find public/negocios -type f \( -name '*.html' -o -name '*.xml' \) -exec sed -i 's|https://rosariogebala-cyber.github.io/lanzate/|https://www.lanzate.com.ar/negocios/|g;s|<base href="/lanzate/">|<base href="/negocios/">|g' {} +
 test -s public/negocios/index.html
@@ -90,6 +92,16 @@ cat > public/sitemap.xml <<'STUDIO_SITEMAP'
   <url><loc>https://www.lanzate.com.ar/playable-ads/</loc></url>
 </urlset>
 STUDIO_SITEMAP
+
+# Formulario público recuperado de producción. Su base apunta al backend de Studio;
+# no se copian credenciales ni se redirige la API privada de briefs.
+mkdir -p public/funnel
+cp funnel/index.html public/funnel/index.html
+cp funnel/funnel.js public/funnel/funnel.js
+node --check public/funnel/funnel.js
+test -s public/funnel/index.html
+grep -Fq 'https://lanzate-studio-panel.vercel.app/crea-tu-web/' public/funnel/index.html
+grep -Fq 'https://www.lanzate.com.ar/funnel' public/funnel/index.html
 
 # Robots del dominio: no sustituye la autenticación de zonas privadas.
 cat > public/robots.txt <<'ROBOTS'

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>La Esquilada, barbería | Demo de Lanzate</title>
+<meta name="description" content="Demo de web para una barbería: servicios, precios y pedido de turno por WhatsApp.">
+<meta name="theme-color" content="#ff8fc0">
+<link rel="icon" href="../../img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../compartido/demo.css?v=4">
+<style>
+:root{--rosa:#ff8fc0;--negro:#000;--foco:#000}
+body{background:var(--rosa);color:#000;font:400 18px/1.45 Archivo,sans-serif}
+.nombre,legend,h2,.s b,.s em,.gente span{font-family:Anybody,sans-serif}
+.corte{position:relative;overflow:hidden}
+.corte canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.listo .nombre{color:transparent;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.listo .nombre:active{cursor:grabbing}
+.crecer{min-height:46px;margin:22px auto 0;padding:8px 20px;border:3px solid #000;background:none;font-weight:700;display:none}
+.listo .crecer{display:block}
+.crecer:hover{background:#000;color:var(--rosa)}
+.tapa{padding:clamp(18px,2.4vw,34px) 0 0}
+.tapa p{text-align:center;padding:0 clamp(16px,2.4vw,34px);font-size:16px;line-height:1.35;margin-bottom:clamp(22px,3vw,40px);font-weight:500}
+.nombre{margin:0;padding:0 clamp(10px,1.6vw,24px);font-size:17.4vw;line-height:1.02;letter-spacing:-.035em;white-space:nowrap;display:flex;justify-content:space-between}
+.nombre{padding-bottom:.1em}.nombre span{font-weight:900}
+.maquina{padding:clamp(16px,3vw,46px) clamp(16px,2.4vw,34px) clamp(30px,4vw,56px)}
+.maquina label{display:block;text-align:center;font-size:clamp(1.15rem,1.9vw,1.6rem);font-weight:500;line-height:1.25}
+.maquina input{-webkit-appearance:none;appearance:none;display:block;width:100%;height:118px;margin:4px 0 0;background:repeating-linear-gradient(90deg,#000 0 3px,transparent 3px 12px) 0 100%/100% 34px no-repeat;cursor:grab}
+.maquina input:active{cursor:grabbing}
+.maquina input::-webkit-slider-thumb{-webkit-appearance:none;width:60px;height:118px;border:0;background:url(maquina-mini.webp) center/contain no-repeat}
+.maquina input::-moz-range-thumb{width:60px;height:118px;border:0;border-radius:0;background:url(maquina-mini.webp) center/contain no-repeat}
+.tinta{background:var(--rosa);overflow:hidden}
+.tinta img{width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.25) brightness(1.35);mix-blend-mode:multiply}
+.foto1{height:clamp(320px,52vw,760px)}
+.foto1 img{object-position:50% 34%}
+legend{font-size:clamp(1.9rem,5.2vw,4.8rem);font-weight:800;line-height:1;letter-spacing:-.02em;padding:clamp(48px,7vw,104px) clamp(16px,2.4vw,34px) clamp(20px,2.4vw,34px)}
+.op input{position:absolute;opacity:0;width:1px;height:1px}
+.reloj{display:flex;border-block:3px solid #000}
+.reloj label{position:relative;flex:var(--m) 1 0;min-width:0;cursor:pointer}
+.reloj label+label{border-left:3px solid #000}
+.s{display:flex;flex-direction:column;height:clamp(290px,31vw,440px);padding:18px}
+.s b{font-size:clamp(1.3rem,2.3vw,2.1rem);font-weight:800;line-height:1.05}
+.s em{margin-top:6px;font-style:normal;font-size:clamp(1.3rem,2.3vw,2.1rem);font-weight:300;line-height:1.1}
+.s small{margin-top:14px;font-size:17px;max-width:13em}
+.s i{margin-top:auto;font-style:normal;font-weight:700}
+.reloj label:hover .s{background:#ffb5d5}
+.reloj input:checked+.s{background:#000;color:var(--rosa)}
+.op input:focus-visible+span{outline:4px solid #fff;outline-offset:-8px}
+.gente{display:flex;flex-wrap:wrap;gap:0 .34em;padding:0 clamp(16px,2.4vw,34px) clamp(56px,8vw,120px);font-size:clamp(3rem,10.6vw,10.6rem)}
+.gente label{position:relative;cursor:pointer}
+.gente span{display:block;font-weight:100;line-height:1.04;letter-spacing:-.03em;transition:font-weight .25s}
+.gente label:hover span{font-weight:400}
+.gente input:checked+span{font-weight:900}
+.gente input:focus-visible+span{outline-color:#000;outline-offset:2px}
+.pie{position:relative;display:grid;min-height:min(62vw,720px)}
+.pie .tinta{position:absolute;inset:0}
+.pie>div:last-child{position:relative;align-self:end;padding:clamp(60px,9vw,130px) clamp(16px,2.4vw,34px) 120px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.82) 45%)}
+.pie h2{font-size:clamp(1.9rem,5.2vw,4.8rem);font-weight:800;line-height:1;letter-spacing:-.02em}
+.pie p{margin-top:14px;font-size:20px}
+.pie small{display:block;margin-top:26px;font-size:15px}
+.barra{position:fixed;inset:auto 0 0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:76px;padding:12px clamp(16px,2.4vw,34px);background:#000;color:#fff}
+.barra p{font-weight:500;line-height:1.25}
+.barra strong{color:var(--rosa);white-space:nowrap}
+.barra button{flex:none;min-height:52px;padding:10px 26px;border:0;border-radius:0;background:var(--rosa);color:#000;font-weight:800}
+.barra button:hover{background:#fff}
+.barra button:focus-visible{outline-color:#fff}
+@media(max-width:760px){.reloj{flex-direction:column}.reloj label{flex:none}.reloj label+label{border-left:0;border-top:3px solid #000}.s{display:grid;grid-template-columns:1fr auto;gap:2px 16px;height:auto;min-height:calc(var(--m)*2.9px);align-content:start}.s em{margin:0;text-align:right}.s small{margin-top:4px}.s i{margin-top:4px;text-align:right}.foto1{height:112vw}.barra{font-size:16px}.barra button{padding-inline:18px}.gente{font-size:15.5vw}.gente span{font-weight:200}}
+</style>
+</head>
+<body data-rubro="barbería">
+<aside class="demo-barra" aria-label="Aviso de demo"><span>Sitio de ejemplo hecho por Lanzate. El negocio, los precios y los datos son ficticios.</span><a href="https://wa.me/5491166035111" target="_blank" rel="noopener" data-demo-quiero>Quiero una web así</a></aside>
+<form id="turno">
+<main>
+<div class="corte"><header class="tapa"><p>La Esquilada, barbería en Caballito</p><h1 class="nombre" aria-label="La Esquilada"><span>e</span><span>s</span><span>q</span><span>u</span><span>i</span><span>l</span><span>a</span><span>d</span><span>a</span></h1></header>
+<div class="maquina"><label for="num">Deslizá la máquina y mirá cómo queda.</label><input id="num" type="range" min="0" max="8" step="1" value="2"><button class="crecer" type="button">Que vuelva a crecer</button></div><canvas aria-hidden="true"></canvas></div>
+<div class="tinta foto1"><img src="corte.webp" width="900" height="720" alt="Un barbero pasa la máquina por el costado de la cabeza de un cliente"></div>
+<fieldset class="op"><legend>¿Cuánto tiempo tenés?</legend><div class="reloj"><label style="--m:40"><input type="radio" name="servicio" value="Corte" data-p="$14.000" checked><span class="s"><b>Corte</b><em>$14.000</em><small>A tijera o máquina, con lavado</small><i>40 min</i></span></label><label style="--m:30"><input type="radio" name="servicio" value="Barba" data-p="$9.000"><span class="s"><b>Barba</b><em>$9.000</em><small>Toalla caliente y navaja</small><i>30 min</i></span></label><label style="--m:70"><input type="radio" name="servicio" value="Corte y barba" data-p="$20.000"><span class="s"><b>Corte y barba</b><em>$20.000</em><small>El completo, de una sentada</small><i>70 min</i></span></label><label style="--m:40"><input type="radio" name="servicio" value="Chicos" data-p="$11.000"><span class="s"><b>Chicos</b><em>$11.000</em><small>Hasta 12 años</small><i>40 min</i></span></label></div></fieldset>
+<fieldset class="op"><legend>¿Quién te corta?</legend><div class="gente"><label><input type="radio" name="barbero" value="Nico" checked><span>Nico</span></label><label><input type="radio" name="barbero" value="Tano"><span>Tano</span></label><label><input type="radio" name="barbero" value="Lucho"><span>Lucho</span></label><label><input type="radio" name="barbero" value="el que esté libre"><span>Cualquiera</span></label></div></fieldset>
+</main>
+<div class="barra"><p aria-live="polite"><span data-res></span> <strong data-pre></strong></p><button type="submit">Pedir turno</button></div>
+</form>
+<footer class="pie"><div class="tinta"><img src="salon.webp" width="1280" height="720" loading="lazy" alt="Sillones de cuero frente a los espejos del salón"></div><div><h2>Av. Siempreviva 742</h2><p>Martes a viernes de 10 a 20. Sábados de 9 a 18.</p><small>La Esquilada es un negocio inventado para mostrar una web posible.</small></div></footer>
+<script src="../compartido/demo.js"></script>
+<script>
+(function(){
+var F=document.getElementById("turno"),N=F.num,mm=["al ras","3 mm","6 mm","10 mm","13 mm","16 mm","19 mm","22 mm","25 mm"];
+function ver(){var n=+N.value,s=F.querySelector("[name=servicio]:checked"),solo=s.value==="Barba",b=F.barbero.value;
+N.setAttribute("aria-valuetext","Máquina "+n+", "+mm[n]);
+F.querySelector("[data-res]").textContent=s.value+(solo?"":", máquina "+n)+", con "+b+".";F.querySelector("[data-pre]").textContent=s.dataset.p}
+F.addEventListener("input",ver);F.addEventListener("change",ver);ver();
+F.addEventListener("submit",function(e){e.preventDefault();var s=F.servicio.value;demoMensaje("¡Hola! Quiero un turno en La Esquilada.\n\n"+(s==="Chicos"?"Corte de chicos":s)+(s==="Barba"?"":", máquina "+N.value+" a los costados")+"\nCon "+F.barbero.value+"\n\n¿Qué horarios tienen?")});
+})();
+</script>
+<script>
+/* La máquina corta el pelo del nombre. Letras, pelo y máquina se dibujan en un canvas sobre el título. */
+(function(){
+var caja=document.querySelector(".corte"),H=caja.querySelector(".nombre"),C=caja.querySelector("canvas"),R=document.getElementById("num"),B=caja.querySelector(".crecer");
+var x=C.getContext("2d"),quieto=matchMedia("(prefers-reduced-motion:reduce)").matches;
+if(!x||!document.fonts)return;
+var W,A,D,letras,P=[],caidos=[],maq=null,crece=false,pasada=false,rafId=0,antes=0,fs,top0,alto,espera,arrastre=false;
+function az(a,b){return a+Math.random()*(b-a)}
+function meta(p){return p.F*.8*R.value/8}
+function armar(){
+  W=caja.clientWidth;A=caja.clientHeight;D=Math.min(2,devicePixelRatio||1);C.width=W*D;C.height=A*D;
+  var q=caja.getBoundingClientRect(),h=H.getBoundingClientRect(),cs=getComputedStyle(H);
+  fs=parseFloat(cs.fontSize);top0=h.top-q.top;alto=fs*1.02;
+  var izq=parseFloat(cs.paddingLeft)+fs*.03,der=W-izq,t="esquilada",base=top0+fs*.83;
+  letras=document.createElement("canvas");letras.width=W*D;letras.height=Math.ceil((top0+fs*1.3)*D);
+  var l=letras.getContext("2d");l.scale(D,D);l.font="900 "+fs+"px Anybody";
+  var m=t.split("").map(function(c){return l.measureText(c).width}),suma=m.reduce(function(a,b){return a+b},0),k=1;
+  if(suma>(der-izq)*.97){k=(der-izq)*.97/suma;l.font="900 "+fs*k+"px Anybody";suma*=k}
+  var hueco=(der-izq-suma)/(t.length-1),px=izq;
+  t.split("").forEach(function(c,i){l.fillText(c,px,base);px+=m[i]*k+hueco});
+  var iw=letras.width,ih=letras.height,d=l.getImageData(0,0,iw,ih).data,rad=Math.round(3*D),largo=Math.max(11,fs*.2);
+  function on(a,b){return a>=0&&b>=0&&a<iw&&b<ih&&d[(b*iw+a)*4+3]>127}
+  P=[];
+  for(var b=1;b<ih-1;b++)for(var a=1;a<iw-1;a++){
+    if(!on(a,b)||(on(a-1,b)&&on(a+1,b)&&on(a,b-1)&&on(a,b+1)))continue;
+    if(Math.random()>(W<600?.95:.8)/D)continue;
+    var nx=0,ny=0;for(var v=-rad;v<=rad;v+=1)for(var u=-rad;u<=rad;u+=1)if(on(a+u,b+v)){nx-=u;ny-=v}
+    var n=Math.hypot(nx,ny)||1,F=largo*az(.5,1),ang=Math.atan2(ny/n,nx/n)+az(-.55,.55);nx=Math.cos(ang);ny=Math.sin(ang);
+    P.push({x:a/D-nx,y:b/D-ny,cx:nx*F*.6,cy:ny*F*.6,tx:nx*F*.8+az(-.35,.35)*F,ty:ny*F*.8+F*.38,F:F,L:F});
+  }
+}
+function pelo(p,t){ /* recorta la curva en t */
+  var cx=p.cx*t,cy=p.cy*t,tx=2*(1-t)*t*p.cx+t*t*p.tx,ty=2*(1-t)*t*p.cy+t*t*p.ty;
+  x.moveTo(p.x,p.y);x.quadraticCurveTo(p.x+cx,p.y+cy,p.x+tx,p.y+ty);
+}
+function cortar(a,b){
+  var lo=Math.min(a,b)-2,hi=Math.max(a,b)+2;
+  P.forEach(function(p){
+    if(p.x<lo||p.x>hi)return;var m=meta(p);if(p.L<=m+.5)return;
+    var l=p.L-m;p.L=m;
+    if(Math.random()<.62)caidos.push({x:p.x+p.tx*.6,y:p.y+p.ty*.6,l:Math.max(4,l),g:az(0,6.28),w:az(-7,7),vx:az(-40,120)*(b>=a?1:-1),vy:az(-190,30),c:az(-.35,.35),piso:A-az(1,W<600?9:16),fin:false});
+  });
+  if(caidos.length>2600)caidos.splice(0,caidos.length-2600);
+}
+var foto=new Image();foto.src="maquina.webp";
+function dibMaq(){ /* render 3D de 1500x870: filo en x=1352, centro de la cuchilla en y=422 */
+  if(!foto.naturalWidth)return;
+  var k=fs*1.22/635,v=maq.on?Math.sin(performance.now()/9)*Math.max(.5,fs*.005):0;
+  x.drawImage(foto,maq.x-1352*k,top0+fs*.56-422*k+v,1500*k,870*k);
+}
+function pintar(){
+  x.setTransform(D,0,0,D,0,0);x.clearRect(0,0,W,A);x.drawImage(letras,0,0,W,letras.height/D);
+  x.strokeStyle="#000";x.lineCap="round";x.lineWidth=W<600?.8:1.25;x.beginPath();
+  P.forEach(function(p){if(p.L>.6)pelo(p,Math.min(1,p.L/p.F))});x.stroke();
+  x.beginPath();caidos.forEach(function(c){var a=Math.cos(c.g)*c.l/2,b=Math.sin(c.g)*c.l/2;x.moveTo(c.x-a,c.y-b);x.quadraticCurveTo(c.x-b*c.c*2,c.y+a*c.c*2,c.x+a,c.y+b)});x.stroke();
+  if(maq)dibMaq();
+}
+function cuadro(t){
+  var dt=Math.min(.034,(t-antes)/1000||.016);antes=t;var vivo=false;
+  if(crece){vivo=true;var falta=false;P.forEach(function(p){if(p.L<p.F){p.L=Math.min(p.F,p.L+p.F*dt*2.6);falta=true}});if(!falta){crece=false;if(pasada){maq={x:-10,on:true}}}}
+  else if(pasada&&maq){vivo=true;var a=maq.x;maq.x+=dt*(W+fs*2.7)/(W<600?1.9:2.6);cortar(a,maq.x);if(maq.x>W+fs*2.65){maq=null;pasada=false}}
+  if(arrastre)vivo=true;
+  caidos.forEach(function(c){if(c.fin)return;vivo=true;c.vy+=900*dt;c.vx*=.985;c.x+=c.vx*dt;c.y+=c.vy*dt;c.g+=c.w*dt;if(c.y>c.piso){c.y=c.piso;c.g=az(-.35,.35);c.fin=true}});
+  pintar();rafId=vivo?requestAnimationFrame(cuadro):0;
+}
+function andar(){if(!rafId){antes=performance.now();rafId=requestAnimationFrame(cuadro)}}
+function cortarTodo(){
+  if(quieto){P.forEach(function(p){p.L=meta(p)});return pintar()}
+  arrastre=false;pasada=true;maq=null;
+  if(P.some(function(p){return p.L<meta(p)-.5})){crece=true;caidos=[]}else{crece=false;maq={x:-10,on:true}}
+  andar();
+}
+R.addEventListener("input",function(){clearTimeout(espera);espera=setTimeout(cortarTodo,260)});
+B.addEventListener("click",function(){clearTimeout(espera);pasada=false;maq=null;caidos=[];if(quieto){P.forEach(function(p){p.L=p.F});return pintar()}crece=true;andar()});
+function px(e){return e.clientX-caja.getBoundingClientRect().left}
+H.addEventListener("pointerdown",function(e){if(e.button)return;clearTimeout(espera);pasada=false;crece=false;arrastre=true;maq={x:px(e),on:true};cortar(maq.x,maq.x);try{H.setPointerCapture(e.pointerId)}catch(_){}andar()});
+H.addEventListener("pointermove",function(e){if(!arrastre)return;var n=px(e);cortar(maq.x,n);maq.x=n});
+function soltar(){if(!arrastre)return;arrastre=false;maq=null;andar()}
+H.addEventListener("pointerup",soltar);H.addEventListener("pointercancel",soltar);
+var ancho=0;
+addEventListener("resize",function(){if(caja.clientWidth===ancho)return;ancho=caja.clientWidth;caidos=[];maq=null;pasada=false;crece=false;armar();P.forEach(function(p){p.L=meta(p)});pintar()});
+Promise.all([document.fonts.load("900 100px Anybody","esquilada"),foto.decode?foto.decode().catch(function(){}):0]).then(function(){
+  caja.classList.add("listo");ancho=caja.clientWidth;armar();pintar();
+  if(quieto)cortarTodo();else espera=setTimeout(cortarTodo,1100);
+});
+})();
+</script>
+</body></html>

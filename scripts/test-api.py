@@ -6,6 +6,9 @@ Levanta el panel en un puerto libre con datos de prueba (tests/fixtures) y prueb
 acceso, límites de intentos, guardados simultáneos, portal, pedidos con fotos, visitas, consultas y publicar.
 """
 import base64
+import hashlib
+import io
+import zipfile
 import json
 import os
 import re
@@ -24,6 +27,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import servicios_simulados as sim  # noqa: E402
+
+CREATIVE_IDS = ["hero-original","header-identidad","movimiento-intencional","mobile","movimiento-accesible","identidad-coherente","modulos-interiores"]
 
 TEAM = {"usuario": "equipo", "clave": "clave-del-equipo-123"}
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
@@ -149,6 +154,14 @@ class ApiTest(unittest.TestCase):
         sim.reset_redis()
 
     # --- Acceso ---------------------------------------------------------------------------
+    def test_import_brief_requires_auth_and_configured_bridge(self):
+        endpoint = "/api/clientes/brief"
+        before = sim.repo_file("lanzate-datos", "data/clientes.js")
+        self.assertEqual(Client(self.base, "10.0.8.6").call("POST", endpoint, {"id": "mal"} )[0], 401)
+        self.assertEqual(self.team.call("POST", endpoint, {"id": "mal"})[0], 400)
+        self.assertEqual(self.team.call("POST", endpoint, {"id": "00000000-0000-4000-8000-000000000001"})[0], 503)
+        self.assertEqual(before, sim.repo_file("lanzate-datos", "data/clientes.js"))
+
     def test_private_data_needs_team_session(self):
         anon = Client(self.base, "10.1.0.1")
         self.assertEqual(anon.call("GET", "/api/clientes")[0], 401)
@@ -413,6 +426,47 @@ class ApiTest(unittest.TestCase):
         finally:
             self.team.call("DELETE", "/api/clientes/%d" % cid)
 
+    def test_propuesta_comercial_personalizada(self):
+        status, real = self.team.call("POST", "/api/clientes", {"nombre": "Propuesta QA", "tipo_cliente": "real"})
+        self.assertEqual(status, 200, real)
+        cid = real["id"]
+        url = "/api/clientes/%d/propuestas-comerciales" % cid
+        try:
+            self.assertEqual(Client(self.base, "10.2.8.6").call("GET", url)[0], 401)
+            self.assertEqual(self.team.call("GET", url)[1], {"revision": 0, "propuestas": []})
+            self.assertEqual(self.team.call("POST", url, {"revision": 0, "titulo": "Inválida", "inicial_centavos": -1})[0], 400)
+            status, draft = self.team.call("POST", url, {"revision": 0, "titulo": "Web a medida"})
+            self.assertEqual(status, 200, draft)
+            prop = draft["propuestas"][0]
+            self.assertIsNone(prop["inicial_centavos"])
+            self.assertIsNone(prop["mensual_centavos"])
+            self.assertEqual(self.team.call("POST", url, {"revision": draft["revision"], "titulo": "Otro"})[0], 409)
+            transition = {"revision": draft["revision"], "id": prop["id"], "accion": "enviada", "confirmado": True}
+            self.assertEqual(self.team.call("PUT", url, transition)[0], 400)
+            body = {"revision": draft["revision"], "id": prop["id"], "accion": "guardar",
+                    "titulo": "Web a medida", "alcance": "Header y hero originales, publicación",
+                    "mantenimiento": "Alojamiento y soporte", "condiciones": "50/50 y abono mensual",
+                    "moneda": "ARS", "inicial_centavos": 1000000, "mensual_centavos": 200000}
+            self.assertEqual(self.team.call("PUT", url, dict(body, revision=0))[0], 409)
+            status, saved = self.team.call("PUT", url, body)
+            self.assertEqual(status, 200, saved)
+            transition["revision"] = saved["revision"]
+            self.assertEqual(self.team.call("PUT", url, dict(transition, confirmado=False))[0], 400)
+            status, sent = self.team.call("PUT", url, transition)
+            self.assertEqual(status, 200, sent)
+            self.assertEqual(sent["propuestas"][0]["estado"], "enviada")
+            self.assertEqual(self.team.call("PUT", url, dict(body, revision=sent["revision"]))[0], 409)
+            status, accepted = self.team.call("PUT", url, dict(transition, revision=sent["revision"], accion="aceptada"))
+            self.assertEqual(status, 200, accepted)
+            self.assertEqual(accepted["propuestas"][0]["estado"], "aceptada")
+            self.assertEqual(accepted["propuestas"][0]["mensual_centavos"], 200000)
+            self.assertIsNotNone(sim.repo_file("lanzate-datos", "propuestas-comerciales/%d.json" % cid))
+            self.assertIsNone(sim.repo_file("repositorio-modulos", "propuestas-comerciales/%d.json" % cid))
+            self.assertEqual(self.team.call("GET", "/api/gestion/clientes/%d" % cid)[1]["movimientos"], [])
+        finally:
+            self.team.call("DELETE", "/api/clientes/%d" % cid)
+        self.assertIsNone(sim.repo_file("lanzate-datos", "propuestas-comerciales/%d.json" % cid))
+
     def test_gestion_clientes_pagos_y_seguimiento(self):
         """La cartera parte sin cobros inventados, preserva ARS/USD y aísla datos privados."""
         status, real = self.team.call("POST", "/api/clientes", {"nombre": "QA cartera real", "tipo_cliente": "real"})
@@ -506,7 +560,7 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 200, out)
         self.assertEqual(out["borrador_estado"], "revision")
         status, out = self.team.call("POST", "/api/landings/%d/aprobar" % original["id"],
-                                      {"revision": draft["borrador_revision"]})
+                                      {"revision": draft["borrador_revision"], "creatividad_confirmada": CREATIVE_IDS})
         self.assertEqual(status, 200, out)
         self.assertEqual(out["borrador_estado"], "aprobado")
         status, out = self.team.call("POST", "/api/landings/%d/publicar" % original["id"],
@@ -562,6 +616,262 @@ class ApiTest(unittest.TestCase):
         self.assertEqual([l.get("html") for l in before], [l.get("html") for l in read_js("lanzate-datos", "data/landings.js")])
 
     # --- Versiones, direcciones viejas y sitemap ---------------------------------------------
+    def test_catalog_reference_is_private_and_downloadable(self):
+        anon = Client(self.base, "10.0.8.9")
+        self.assertEqual(anon.call("GET", "/api/catalogo/demos")[0], 401)
+        status, entries = self.team.call("GET", "/api/catalogo/demos")
+        self.assertEqual(status, 200, entries)
+        self.assertEqual(len(entries), 6)
+        status, client = self.team.call("POST", "/api/clientes", {"nombre": "Catálogo QA", "tipo_cliente": "demo"})
+        self.assertEqual(status, 200, client)
+        copies = []
+        try:
+            self.assertEqual(self.team.call("POST", "/api/propuestas/usar", {"cliente_id": client["id"], "archivo": "../server.py"})[0], 404)
+            for entry in (entries[0], entries[-1]):
+                endpoint = "/api/propuestas/usar" if entry["origen"] == "propuesta" else "/api/demos/usar"
+                status, copy = self.team.call("POST", endpoint, {"cliente_id": client["id"], "archivo": entry["archivo"]})
+                self.assertEqual(status, 200, copy)
+                copies.append(copy)
+                self.assertTrue(copy["manual_html"])
+                self.assertFalse(copy["publicada"])
+                self.assertEqual(copy["cliente_id"], client["id"])
+                self.assertIsNone(sim.repo_file("repositorio-modulos", "l/%s/%s/index.html" % (client["slug"], copy["slug"])))
+                path = "/api/landings/%d" % copy["id"]
+                self.assertEqual(anon.call("GET", path + "/fuente", raw=True)[0], 401)
+                code, raw = self.team.call("GET", path + "/fuente", raw=True)
+                self.assertEqual(code, 200)
+                self.assertIn(b"<base href=", raw)
+                self.assertEqual(self.team.call("GET", path + "/borrador/vista", raw=True)[0], 409)
+                self.assertEqual(self.team.call("POST", path + "/publicar", {"revision": copy["borrador_revision"]})[0], 409)
+        finally:
+            for copy in copies:
+                self.team.call("DELETE", "/api/landings/%d" % copy["id"])
+            self.team.call("DELETE", "/api/clientes/%d" % client["id"])
+
+
+
+    def test_creative_rules_preserve_existing_quality_settings(self):
+        anon = Client(self.base, "10.0.8.35")
+        self.assertEqual(anon.call("GET", "/api/reglas")[0], 401)
+        status, original = self.team.call("GET", "/api/reglas")
+        self.assertEqual(status, 200, original)
+        self.assertEqual([r["id"] for r in original["creatividad"]["reglas"]], CREATIVE_IDS)
+        self.assertEqual(original["creatividad"]["modalidad"], "revision_humana")
+        try:
+            changed = dict(original, creatividad={"reglas":[]})
+            status, saved = self.team.call("PUT", "/api/reglas", changed)
+            self.assertEqual(status, 200, saved)
+            self.assertEqual(saved["creatividad"], original["creatividad"])
+            self.assertEqual(saved["estructura"], original["estructura"])
+            self.assertEqual(saved["textos"], original["textos"])
+            self.assertEqual(saved["imagenes"], original["imagenes"])
+        finally:
+            self.team.call("PUT", "/api/reglas", original)
+
+    def test_manual_html_upload_review_and_export(self):
+        anon = Client(self.base, "10.0.8.19")
+        source = '<!doctype html><html lang="es"><head><title>Web QA</title><meta name="description" content="Una descripción de prueba."><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main><h1>Negocio QA</h1><p>Contenido revisado.</p></main></body></html>'
+        status, client = self.team.call("POST", "/api/clientes", {"nombre": "HTML a medida QA", "tipo_cliente": "demo"})
+        self.assertEqual(status, 200, client)
+        copy = None
+        try:
+            payload = {"cliente_id": client["id"], "nombre": "Web propia", "html": source}
+            self.assertEqual(anon.call("POST", "/api/landings/manual", payload)[0], 401)
+            self.assertEqual(self.team.call("POST", "/api/landings/manual", dict(payload, html="<p>incompleto</p>"))[0], 400)
+            status, copy = self.team.call("POST", "/api/landings/manual", payload)
+            self.assertEqual(status, 200, copy)
+            self.assertTrue(copy["manual_html"])
+            self.assertFalse(copy["publicada"])
+            self.assertEqual(self.team.call("POST", "/api/landings/manual", payload)[0], 409)
+            path = "/api/landings/%d" % copy["id"]
+            self.assertEqual(anon.call("GET", path + "/fuente/vista", raw=True)[0], 401)
+            request = urllib.request.Request(self.base + path + "/fuente/vista", headers={"Cookie": "; ".join("%s=%s" % kv for kv in self.team.cookies.items()), "X-Real-IP": self.team.ip})
+            with urllib.request.urlopen(request, timeout=30) as resp:
+                self.assertEqual(resp.status, 200)
+                csp = resp.headers.get("Content-Security-Policy", "")
+                self.assertIn("sandbox allow-scripts;", csp)
+                self.assertNotIn("allow-same-origin", csp)
+                self.assertIn("connect-src 'none'", csp)
+                self.assertIn(b"Negocio QA", resp.read())
+            status, qa = self.team.call("GET", path + "/fuente/qa")
+            self.assertEqual(status, 200, qa)
+            self.assertTrue(qa["apto_para_revision"], qa)
+            rev = qa["revision"]
+            pack = path + "/fuente/paquete?aprobada_revision=%d" % rev
+            self.assertEqual(anon.call("GET", pack, raw=True)[0], 401)
+            self.assertEqual(self.team.call("GET", pack, raw=True)[0], 409)
+            self.assertEqual(self.team.call("POST", path + "/revision", {"revision": rev})[0], 200)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev})[0], 409)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True})[0], 409)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True, "creatividad_confirmada": CREATIVE_IDS[:-1]})[0], 409)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True, "creatividad_confirmada": CREATIVE_IDS})[0], 200)
+            qa = self.team.call("GET", path + "/fuente/qa")[1]
+            self.assertTrue(qa["exportacion_aprobada"])
+            self.assertEqual(qa["creatividad_revision"]["revision"], rev)
+            self.assertEqual(qa["creatividad_revision"]["criterios"], CREATIVE_IDS)
+            self.assertTrue(qa["publicacion_independiente"]["lista"], qa)
+            status, blob = self.team.call("GET", pack, raw=True)
+            self.assertEqual(status, 200)
+            with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+                self.assertEqual(set(archive.namelist()), {"public/index.html", "VERSION.json", "LEEME.txt"})
+                self.assertEqual(archive.read("public/index.html"), source.encode("utf-8"))
+                manifest = json.loads(archive.read("VERSION.json"))
+                self.assertEqual(manifest["revision"], rev)
+                self.assertEqual(manifest["sha256"], hashlib.sha256(source.encode("utf-8")).hexdigest())
+            self.assertEqual(self.team.call("GET", path + "/fuente?aprobada_revision=%d" % rev, raw=True), (200, source.encode("utf-8")))
+            self.assertEqual(self.team.call("POST", path + "/publicar", {"revision": rev})[0], 409)
+            self.assertIsNone(sim.repo_file("repositorio-modulos", "l/%s/%s/index.html" % (client["slug"], copy["slug"])))
+            self.assertEqual(self.team.call("PUT", path + "/fuente", {"revision": rev - 1, "html": source})[0], 409)
+            bad = source.replace("<p>Contenido revisado.</p>", '<img src="foto.jpg">')
+            status, saved = self.team.call("PUT", path + "/fuente", {"revision": rev, "html": bad})
+            self.assertEqual(status, 200, saved)
+            self.assertEqual(saved["borrador_estado"], "borrador")
+            status, qa = self.team.call("GET", path + "/fuente/qa")
+            self.assertEqual(status, 200, qa)
+            self.assertFalse(qa["exportacion_aprobada"])
+            self.assertEqual(self.team.call("GET", pack, raw=True)[0], 409)
+            self.assertEqual(self.team.call("GET", path + "/fuente?aprobada_revision=%d" % rev, raw=True)[0], 409)
+            self.assertFalse(qa["apto_para_revision"])
+            self.assertTrue(any("alt" in item for item in qa["errores"]))
+            self.assertEqual(self.team.call("POST", path + "/revision", {"revision": qa["revision"]})[0], 400)
+        finally:
+            if copy and "id" in copy:
+                self.team.call("DELETE", "/api/landings/%d" % copy["id"])
+            self.team.call("DELETE", "/api/clientes/%d" % client["id"])
+
+
+    def test_manual_html_release_rejects_missing_assets_and_admin_dependencies(self):
+        source = '<!doctype html><html lang="es"><head><title>QA</title><meta name="description" content="Web QA."><meta name="viewport" content="width=device-width"><base href="https://host.test/"><style>p{background:url(assets/bg.png)}</style><script src="https://www.lanzate.com.ar/api/secret"></script></head><body><main><h1>QA</h1><img src="photo.jpg" alt="Foto"><a href="contacto.html">Contacto</a></main></body></html>'
+        status, client = self.team.call("POST", "/api/clientes", {"nombre": "Paquete QA", "tipo_cliente": "demo"})
+        self.assertEqual(status, 200, client)
+        copy = None
+        try:
+            status, copy = self.team.call("POST", "/api/landings/manual", {"cliente_id": client["id"], "nombre": "Web con recursos", "html": source})
+            self.assertEqual(status, 200, copy)
+            path = "/api/landings/%d" % copy["id"]
+            rev = copy["borrador_revision"]
+            self.assertEqual(self.team.call("POST", path + "/revision", {"revision": rev})[0], 200)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True, "creatividad_confirmada": CREATIVE_IDS})[0], 200)
+            code, qa = self.team.call("GET", path + "/fuente/qa")
+            self.assertEqual(code, 200)
+            check = qa["publicacion_independiente"]
+            self.assertFalse(check["lista"])
+            self.assertGreaterEqual(len(check["errores"]), 5, check)
+            self.assertEqual(self.team.call("GET", path + "/fuente/paquete?aprobada_revision=%d" % rev, raw=True)[0], 409)
+            portable = source.replace('<base href="https://host.test/">', '').replace('assets/bg.png', 'https://host.test/bg.png').replace('https://www.lanzate.com.ar/api/secret', 'https://host.test/site.js').replace('photo.jpg', 'https://host.test/photo.jpg').replace('contacto.html', '#contacto')
+            status, saved = self.team.call("PUT", path + "/fuente", {"revision": rev, "html": portable})
+            self.assertEqual(status, 200, saved)
+            rev = saved["borrador_revision"]
+            self.assertEqual(self.team.call("POST", path + "/revision", {"revision": rev})[0], 200)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision": rev, "confirmado": True, "creatividad_confirmada": CREATIVE_IDS})[0], 200)
+            self.assertTrue(self.team.call("GET", path + "/fuente/qa")[1]["publicacion_independiente"]["lista"])
+            self.assertEqual(self.team.call("GET", path + "/fuente/paquete?aprobada_revision=%d" % rev, raw=True)[0], 200)
+        finally:
+            if copy and "id" in copy:
+                self.team.call("DELETE", "/api/landings/%d" % copy["id"])
+            self.team.call("DELETE", "/api/clientes/%d" % client["id"])
+
+
+    def test_hosting_record_manual_release_and_renewal_alerts(self):
+        anon = Client(self.base, "10.0.8.25")
+        source = '<!doctype html><html lang="es"><head><title>Web QA</title><meta name="description" content="Web ficticia QA"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main><h1>Hosting QA</h1></main></body></html>'
+        status, client = self.team.call("POST", "/api/clientes", {"nombre": "Alojamiento QA", "tipo_cliente": "real"})
+        self.assertEqual(status, 200, client)
+        copy = None
+        endpoint = "/api/clientes/%d/alojamientos" % client["id"]
+        try:
+            status, copy = self.team.call("POST", "/api/landings/manual", {"cliente_id": client["id"], "nombre": "Web QA alojamiento", "html": source})
+            self.assertEqual(status, 200, copy)
+            lid, rev = copy["id"], copy["borrador_revision"]
+            path = "/api/landings/%d" % lid
+            self.assertEqual(anon.call("GET", endpoint)[0], 401)
+            status, initial = self.team.call("GET", endpoint)
+            self.assertEqual(status, 200, initial)
+            self.assertEqual(initial["webs"][0]["registro"], {})
+            self.assertEqual(initial["revision"], 0)
+            body = {"revision": 0, "landing_id": lid, "estado": "preparacion", "proveedor": "hostinger", "titular": "cliente", "dominio": "negocio-qa.com.ar", "url_publica": "https://negocio-qa.com.ar/", "renovacion_dominio": "2000-01-01", "renovacion_hosting": "2000-01-02", "fecha_publicacion": "", "revision_publicar": rev}
+            self.assertEqual(anon.call("PUT", endpoint, body)[0], 401)
+            self.assertEqual(self.team.call("PUT", endpoint, dict(body, dominio="www.lanzate.com.ar"))[0], 400)
+            self.assertEqual(self.team.call("PUT", endpoint, dict(body, url_publica="https://otra-web.com.ar/"))[0], 400)
+            self.assertEqual(self.team.call("PUT", endpoint, dict(body, landing_id=self.landing["id"]))[0], 404)
+            status, record = self.team.call("PUT", endpoint, body)
+            self.assertEqual(status, 200, record)
+            self.assertEqual(record["webs"][0]["registro"]["estado"], "preparacion")
+            self.assertEqual(self.team.call("PUT", endpoint, body)[0], 409)
+            saved = dict(body, revision=record["revision"], estado="publicada_externa", fecha_publicacion="2000-01-01")
+            self.assertEqual(self.team.call("PUT", endpoint, saved)[0], 400)
+            saved["confirmado"] = True
+            self.assertEqual(self.team.call("PUT", endpoint, saved)[0], 409)
+            self.assertEqual(self.team.call("POST", path + "/revision", {"revision":rev})[0], 200)
+            self.assertEqual(self.team.call("POST", path + "/aprobar", {"revision":rev,"confirmado":True,"creatividad_confirmada":CREATIVE_IDS})[0], 200)
+            status, published = self.team.call("PUT", endpoint, saved)
+            self.assertEqual(status, 200, published)
+            self.assertEqual(published["webs"][0]["registro"]["revision_publicada"], rev)
+            self.assertFalse(published["webs"][0]["publicada_constructor"])
+            self.assertIsNone(sim.repo_file("repositorio-modulos", "l/%s/%s/index.html" % (client["slug"], copy["slug"])))
+            commercial = self.team.call("GET", "/api/gestion/clientes/%d" % client["id"])[1]
+            self.assertEqual(commercial["resumen_360"]["externas_registradas"], 1)
+            alerts = [a for a in commercial["alertas"] if a["tipo"] == "alojamiento"]
+            self.assertEqual(len(alerts), 2)
+            self.assertTrue(all(a["prioridad"] == 0 and a["url"].endswith("#gcHostingTitle") for a in alerts))
+            dashboard = self.team.call("GET", "/api/gestion/clientes")[1]
+            self.assertTrue(any(a["cliente_id"] == client["id"] and a["tipo"] == "alojamiento" for a in dashboard["alertas"]))
+            self.assertIsNotNone(sim.repo_file("lanzate-datos", "alojamientos/%d.json" % client["id"]))
+            self.assertIsNone(sim.repo_file("repositorio-modulos", "alojamientos/%d.json" % client["id"]))
+            status, edited = self.team.call("PUT", path + "/fuente", {"revision": rev, "html": source.replace("Hosting QA", "Hosting actualizado")})
+            self.assertEqual(status, 200, edited)
+            current = self.team.call("GET", endpoint)[1]
+            self.assertTrue(current["webs"][0]["actualizacion_pendiente"])
+            saved.update(revision=current["revision"], revision_publicar=edited["borrador_revision"], actualizar_revision=True)
+            self.assertEqual(self.team.call("PUT", endpoint, saved)[0], 409)
+            saved["actualizar_revision"] = False
+            status, metadata = self.team.call("PUT", endpoint, saved)
+            self.assertEqual(status, 200, metadata)
+            self.assertEqual(metadata["webs"][0]["registro"]["revision_publicada"], rev)
+            self.assertTrue(metadata["webs"][0]["actualizacion_pendiente"])
+            self.assertEqual(self.team.call("DELETE", path)[0], 200)
+            copy = None
+            self.assertEqual(self.team.call("GET", endpoint)[1]["webs"], [])
+            record_file = json.loads(sim.repo_file("lanzate-datos", "alojamientos/%d.json" % client["id"]))
+            self.assertEqual(record_file["webs"], {})
+        finally:
+            if copy and "id" in copy:
+                self.team.call("DELETE", "/api/landings/%d" % copy["id"])
+            self.team.call("DELETE", "/api/clientes/%d" % client["id"])
+
+    def test_duplicate_to_another_client_creates_private_draft(self):
+        status, target = self.team.call("POST", "/api/clientes", {
+            "nombre": "Destino de copia QA", "tipo_cliente": "demo"})
+        self.assertEqual(status, 200, target)
+        lid = self.landing["id"]
+        endpoint = "/api/landings/%d/duplicate" % lid
+        original = next(r for r in read_js("lanzate-datos", "data/landings.js") if r["id"] == lid)
+        copies = []
+        try:
+            self.assertEqual(Client(self.base, "10.0.8.5").call("POST", endpoint, {"cliente_id": target["id"]})[0], 401)
+            self.assertEqual(self.team.call("POST", endpoint, {"cliente_id": 0})[0], 400)
+            self.assertEqual(self.team.call("POST", endpoint, {"cliente_id": 99999999})[0], 404)
+            for _ in range(2):
+                status, copy = self.team.call("POST", endpoint, {"cliente_id": target["id"]})
+                self.assertEqual(status, 200, copy)
+                copies.append(copy)
+                self.assertEqual(copy["cliente_id"], target["id"])
+                self.assertEqual(copy["borrador_estado"], "borrador")
+                self.assertFalse(copy["publicada"])
+                self.assertFalse(copy["disponible"])
+                self.assertIsNone(sim.repo_file("repositorio-modulos", "l/%s/%s/index.html" % (target["slug"], copy["slug"])))
+                draft = json.loads(sim.repo_file("lanzate-datos", "borradores/%d.json" % copy["id"]))
+                self.assertEqual(draft["contenido"]["cliente_id"], target["id"])
+                self.assertEqual(draft["contenido"]["items"], original["items"])
+                self.assertNotIn("medicion", draft["contenido"])
+                self.assertNotIn("rutas_anteriores", draft["contenido"])
+            self.assertNotEqual(copies[0]["slug"], copies[1]["slug"])
+            self.assertEqual(original, next(r for r in read_js("lanzate-datos", "data/landings.js") if r["id"] == lid))
+        finally:
+            for copy in copies:
+                self.team.call("DELETE", "/api/landings/%d" % copy["id"])
+            self.team.call("DELETE", "/api/clientes/%d" % target["id"])
+
     def test_versions_and_old_address_redirect(self):
         status, copy = self.team.call("POST", "/api/landings/%d/duplicate" % self.landing["id"])
         self.assertEqual(status, 200, copy)

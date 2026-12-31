@@ -175,6 +175,61 @@ class LandingQuality(TestCase):
         self.assertEqual(server.data_repo("clientes"), "datos")
         self.assertEqual(server.data_repo("landings"), "datos")
 
+    def test_brief_import_is_idempotent_and_uses_verified_payload(self):
+        from contextlib import contextmanager
+        db = {"clientes": []}
+        @contextmanager
+        def fake_store(*keys, save=True):
+            yield db
+        brief_id = "00000000-0000-4000-8000-000000000001"
+        brief = {"id": brief_id, "status": "nuevo", "payload": {"business": "Negocio QA",
+                 "sector": "Comercio", "name": "Persona QA", "contact": "qa@example.com", "notes": "privado"}}
+        with patch.object(server, "store", fake_store), patch.object(server.studio_panel, "find_brief", return_value=brief) as lookup:
+            first = server.client_from_brief(brief_id)
+            second = server.client_from_brief(brief_id)
+        self.assertEqual(first["id"], second["id"])
+        self.assertEqual(lookup.call_count, 1)
+        self.assertEqual(len(db["clientes"]), 1)
+        self.assertEqual(first["tipo_cliente"], "demo")
+        self.assertEqual(first["email"], "qa@example.com")
+        self.assertEqual(first["brief_id"], brief_id)
+        self.assertNotIn("privado", str(first))
+
+    def test_catalog_sources_are_bundled_and_allowlisted(self):
+        import json
+        import catalog_demos
+        config = json.loads((ROOT / "vercel.json").read_text())
+        files = config["functions"]["api/index.py"]["includeFiles"]
+        # Vercel acepta el nombre explícito o el glob corto *.py, que también empaqueta catalog_demos.py.
+        self.assertTrue("catalog_demos.py" in files or "*.py" in files, files)
+        self.assertTrue((ROOT / "catalog_demos.py").is_file())
+        self.assertIn("catalogo/demos/*.html", files)
+        self.assertIn("propuestas/*.html", files)
+        entries = catalog_demos.list_entries(ROOT)
+        self.assertEqual(len(entries), 6)
+        with self.assertRaises(server.ApiError) as error:
+            catalog_demos.source_for(server, "demo", "../server.py")
+        self.assertEqual(error.exception.status, 404)
+
+    def test_public_funnel_is_included_in_the_build(self):
+        import json
+        doc = html.parse(str(ROOT / "funnel" / "index.html"))
+        self.assertEqual(doc.xpath("//head/base/@href"), [])
+        self.assertEqual(doc.xpath("//link[@rel='canonical']/@href"),
+                         ["https://www.lanzate.com.ar/funnel"])
+        self.assertIn("https://lanzate-studio-panel.vercel.app/js/brief-api.js", doc.xpath("//script/@src"))
+        self.assertTrue(any(src.startswith("/funnel/funnel.js?") for src in doc.xpath("//script/@src")))
+        self.assertTrue((ROOT / "funnel" / "funnel.js").is_file())
+        self.assertEqual(len(doc.xpath("//main")), 1)
+        config = json.loads((ROOT / "vercel.json").read_text())
+        routes = {r["source"]: r["destination"] for r in config["rewrites"]}
+        for source in ("/funnel", "/funnel/"):
+            self.assertEqual(routes[source], "/funnel/index.html")
+        build = (ROOT / "scripts" / "build-public.sh").read_text()
+        self.assertIn("cp funnel/index.html public/funnel/index.html", build)
+        self.assertIn("test -s public/funnel/index.html", build)
+        self.assertIn("cp funnel/funnel.js public/funnel/funnel.js", build)
+
     def test_site_config_parses(self):
         sample = """window.SITE = {
   marca: "Lanzate", // comentario

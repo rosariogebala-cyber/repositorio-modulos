@@ -17,7 +17,7 @@ mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
 # Never inherit production credentials or service URLs.
-keep = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "PLAYWRIGHT_BROWSERS_PATH", "HOME", "USER", "LOGNAME", "XDG_CACHE_HOME", "QA_BROWSERS"}
+keep = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "PLAYWRIGHT_BROWSERS_PATH", "HOME", "USER", "LOGNAME", "XDG_CACHE_HOME", "QA_BROWSERS", "QA_MANUAL_RELEASE"}
 for key in list(os.environ):
     if key not in keep:
         del os.environ[key]
@@ -82,11 +82,12 @@ try:
     source.write_text(json.dumps({"html": original["html"], "items": original["items"], "estilo": original.get("estilo") or ""}), encoding="utf-8")
     env = dict(os.environ, QA_DRAFT_SOURCE=str(source), QA_PORTAL_USER="browser-qa", QA_PORTAL_PASSWORD=access["clave_nueva"], QA_BASE='https://127.0.0.1:%d' % proxy.server_port,
                QA_COOKIES=json.dumps(fixture.team.cookies),
-               QA_SLUG=fixture.slug, QA_DRAFT_ID=str(draft['id']))
+               QA_SLUG=fixture.slug, QA_DRAFT_ID=str(draft['id']), QA_CLIENT_ID=str(fixture.client_id))
     # Firefox on macOS needs a writable, consistently resolved profile directory.
     with tempfile.TemporaryDirectory(prefix="lanzate-browser-qa-", dir="/tmp" if sys.platform == "darwin" else None) as browser_tmp:
         env.update(TMPDIR=browser_tmp, TMP=browser_tmp, TEMP=browser_tmp)
-        subprocess.run(["node", "scripts/browser-rc.mjs"], cwd=ROOT, env=env, check=True)
+        script = "scripts/browser-manual-release.mjs" if os.environ.get("QA_MANUAL_RELEASE") == "1" else "scripts/browser-rc.mjs"
+        subprocess.run(["node", script], cwd=ROOT, env=env, check=True)
 finally:
     if proxy is not None:
         proxy.shutdown()

@@ -126,7 +126,15 @@
     });
   }
 
+  function renderCreative() {
+    var list = $("[data-rg-creative]");
+    list.innerHTML = rules.creatividad.reglas.map(function (rule) {
+      return '<li class="rg-row"><span class="rg-switch-gap" aria-hidden="true"></span><div class="rg-row-text"><b>' + esc(rule.label) + '</b><small>' + esc(rule.detalle) + '</small></div><span class="rg-tag is-aviso">Revisión humana</span></li>';
+    }).join("");
+  }
+
   function renderAll() {
+    renderCreative();
     renderStructure();
     renderRoles("textos");
     renderRoles("imagenes");

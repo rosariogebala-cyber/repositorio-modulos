@@ -4,6 +4,7 @@ Importes expresados en centavos de la moneda declarada; no efectuar cobros reale
 No inventar fechas de renovación, cuotas ni pagos para clientes históricos.
 """
 import json
+import hosting_management
 import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -55,7 +56,7 @@ def client_timeline(client, landings, info):
         if type(timestamp) is int and timestamp > 0:
             events.append({"tipo": "landing", "estado": "creada", "fecha": timestamp,
                            "titulo": "Landing creada: " + str(item["nombre"])[:120],
-                           "detalle": (item.get("plan_id") or client.get("plan") or "Sin plan"),
+                           "detalle": (item.get("plan_id") or client.get("plan") or "A medida"),
                            "landing_id": item["id"]})
         updated = item.get("actualizado")
         if type(updated) is int and updated > (timestamp if type(timestamp) is int else 0):
@@ -111,7 +112,7 @@ def get(s, client_id):
     data["solicitudes_pendientes"] = pending
     data["landings"] = [{
         "id": row["id"], "nombre": row["nombre"], "slug": row["slug"],
-        "plan": (s.landing_plan(row, client) or {}).get("nombre") or "Sin plan",
+        "plan": (s.landing_plan(row, client) or {}).get("nombre") or "A medida",
         "plan_id": row.get("plan_id") or client.get("plan") or "",
         "publicada": bool(row.get("html")),
         "estado_borrador": row.get("borrador_estado") or "sin_borrador",
@@ -129,13 +130,15 @@ def get(s, client_id):
     } for p in sorted(requests, key=lambda p: p.get("fecha") if type(p.get("fecha")) is int else 0, reverse=True)[:40]]
     zone = ZoneInfo("America/Argentina/Buenos_Aires")
     now = datetime.now(zone)
-    data["alertas"] = sorted(followup_alerts(client, data, now.date(), int(now.timestamp() * 1000), zone),
+    hosting = hosting_management.usable_records(hosting_management.load(s, client_id), landings)
+    data["alertas"] = sorted(followup_alerts(client, data, now.date(), int(now.timestamp() * 1000), zone) + hosting_management.alerts(client, hosting, now.date()),
                              key=lambda a: (a["prioridad"], a["fecha"] or "9999-12-31", a["id"]))[:40]
     data["actividad"] = client_timeline(client, landings, data)
     amounts = {ccy: sum(m.get("importe_centavos") or 0 for m in data["movimientos"]
                         if m.get("moneda") == ccy and m.get("estado") == "pendiente") for ccy in CURRENCIES}
     data["resumen_360"] = {
         "landings": len(landings), "publicadas": sum(bool(l.get("html")) for l in landings),
+        "externas_registradas": sum(r.get("estado") == "publicada_externa" for r in hosting),
         "cambios_pendientes": pending, "pagos_pendientes": sum(m.get("estado") == "pendiente" for m in data["movimientos"]),
         "saldos_pendientes": amounts, "alertas_urgentes": sum(a["prioridad"] <= 1 for a in data["alertas"]),
         "movimientos_registrados": len(data["movimientos"]),
@@ -286,6 +289,8 @@ def dashboard(s):
         info = load(s, c["id"])
         alerts.extend(followup_alerts(c, info, today, int(now.timestamp() * 1000), zone))
         rows = [l for l in landings if l["cliente_id"] == c["id"]]
+        hosting = hosting_management.usable_records(hosting_management.load(s, c["id"]), rows)
+        alerts.extend(hosting_management.alerts(c, hosting, today))
         movements = info["movimientos"]
         pending = [m for m in movements if m.get("estado") == "pendiente"]
         paid = [m for m in movements if m.get("estado") == "pagado"]
@@ -298,8 +303,9 @@ def dashboard(s):
             "proximo_contacto": info["proximo_contacto"],
             "landings": len(rows),
             "publicadas": sum(bool(l.get("html")) for l in rows),
+            "externas_registradas": sum(r.get("estado") == "publicada_externa" for r in hosting),
             "planes": [dict(id=l["id"], nombre=l["nombre"],
-                            plan=(s.landing_plan(l, c) or {}).get("nombre") or "Sin plan",
+                            plan=(s.landing_plan(l, c) or {}).get("nombre") or "A medida",
                             estado=l.get("borrador_estado") or "sin_borrador") for l in rows],
             "solicitudes_pendientes": sum(p.get("estado") == "pendiente" for p in (c.get("pedidos") or [])),
             "pagos_pendientes": len(pending), "pagos_vencidos": sum(m["vencimiento"] < today.isoformat() for m in pending),
@@ -316,11 +322,13 @@ def dashboard(s):
                 "pagos": sum(a["tipo"] == "pago" for a in alerts),
                 "cambios": sum(a["tipo"] == "cambio" for a in alerts),
                 "seguimientos": sum(a["tipo"] == "seguimiento" for a in alerts),
+                "alojamientos": sum(a["tipo"] == "alojamiento" for a in alerts),
                 "urgentes": sum(a["prioridad"] <= 1 for a in alerts),
             },
             "resumen": {
         "total": len(clients), "activos": sum(c.get("estado") != "pausado" for c in clients),
         "landings_publicadas": sum(bool(l.get("html")) for l in landings),
+        "externas_registradas": sum(r["externas_registradas"] for r in result),
         "solicitudes_pendientes": sum(r["solicitudes_pendientes"] for r in result),
         "clientes_con_pagos_pendientes": sum(r["pagos_pendientes"] > 0 for r in result),
         "clientes_con_pagos_vencidos": sum(r["pagos_vencidos"] > 0 for r in result),

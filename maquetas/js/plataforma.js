@@ -1,20 +1,20 @@
 (function () {
   "use strict";
 
-  var OFFLINE = "El panel no responde. Abrí la Terminal en Lanzate_modulos y corré: python3 server.py";
+  var OFFLINE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "El panel local no responde. Abrí la Terminal en Lanzate_modulos y corré: python3 server.py" : "El panel no responde. Revisá tu conexión o volvé a intentar en unos minutos.";
 
   /* Navegación operativa: cliente primero, después constructor, sin duplicar enlaces. */
   (function arrangeNavigation() {
-    var nav = document.querySelector(".lib-header nav");
+    var nav = document.querySelector(".lib-header nav, header.header .topnav");
     if (!nav) return;
     var route = location.pathname;
     var entries = [
-      ["Inicio", "inicio.html", /\/inicio\.html$/],
-      ["Briefs recibidos", "briefs.html", /\/briefs\.html$/],
-      ["Clientes", "clientes.html", /\/(?:clientes|cliente)\.html$/],
-      ["Landings", "landings.html", /\/(?:landings|constructor)\.html$/],
-      ["Estadísticas", "estadisticas.html", /\/estadisticas\.html$/],
-      ["Configuración", "configuracion.html", /\/(?:configuracion|reglas)\.html$/]
+      ["Inicio", "/maquetas/inicio.html", /\/inicio\.html$/],
+      ["Briefs recibidos", "/maquetas/briefs.html", /\/briefs\.html$/],
+      ["Clientes", "/maquetas/clientes.html", /\/(?:clientes|cliente)\.html$/],
+      ["Landings", "/maquetas/landings.html", /\/(?:landings|constructor)\.html$/],
+      ["Estadísticas", "/maquetas/estadisticas.html", /\/estadisticas\.html$/],
+      ["Configuración", "/maquetas/configuracion.html", /\/(?:configuracion|reglas)\.html$|\/biblioteca\.html$|\/maquetas\/index\.html$|^(?:\/|\/index\.html)$/]
     ];
     nav.replaceChildren();
     entries.forEach(function (entry) {
@@ -37,16 +37,45 @@
   }
 
   var panelPage = /\/(?:inicio|briefs|estadisticas|configuracion|constructor|landings|clientes|cliente|reglas)\.html$/.test(location.pathname);
+  var catalogPage = /\/biblioteca\.html$|\/maquetas\/index\.html$/.test(location.pathname)
+    || ((location.pathname === "/" || /\/index\.html$/.test(location.pathname)) && !!document.querySelector("header.header .topnav"));
   var SESSION = { ok: true, requiere: false, online: false };
+
+  (function arrangeConfigViews() {
+    var route = location.pathname;
+    var inConfig = /\/(?:configuracion|reglas)\.html$/.test(route) || catalogPage;
+    if (!inConfig || document.querySelector("[data-config-views]")) return;
+    var header = document.querySelector(".lib-header, header.header");
+    if (!header) return;
+    var views = document.createElement("nav");
+    views.className = "lz-views lz-config-views";
+    views.setAttribute("data-config-views", "");
+    views.setAttribute("aria-label", "Secciones de configuración");
+    [
+      ["Resumen", "/maquetas/configuracion.html", /\/configuracion\.html$/],
+      ["Reglas", "/maquetas/reglas.html", /\/reglas\.html$/],
+      ["Biblioteca", "/biblioteca.html", /\/biblioteca\.html$/],
+      ["Maquetas", "/maquetas/index.html", /\/maquetas\/index\.html$/],
+      ["Crear landing", "/maquetas/constructor.html", /\/constructor\.html$/],
+      ["Formulario público", "/funnel", null]
+    ].forEach(function (entry) {
+      var anchor = document.createElement("a");
+      anchor.href = entry[1];
+      anchor.textContent = entry[0];
+      if (entry[2] && entry[2].test(route)) anchor.setAttribute("aria-current", "page");
+      views.appendChild(anchor);
+    });
+    header.insertAdjacentElement("afterend", views);
+  })();
 
   /* Clave del equipo: si no hay sesión, al login */
   function toLogin() {
     if (/login\.html$/.test(location.pathname)) return;
     location.href = "/maquetas/login.html?volver=" + encodeURIComponent(location.pathname + location.search);
   }
-  if (panelPage) {
+  if (panelPage || catalogPage) {
     fetch("/api/sesion", { cache: "no-store", credentials: "same-origin" }).then(function (r) { return r.json(); })
-      .then(function (s) { SESSION = s; if (!s.ok) toLogin(); else { addLogout(); showWarnings(s.avisos || []); } })
+      .then(function (s) { SESSION = s; if (!s.ok && panelPage) toLogin(); else if (s.ok) { addLogout(); showWarnings(s.avisos || []); } })
       .catch(function () { /* sin servidor: el aviso lo da cada pedido */ });
   }
 
@@ -471,7 +500,227 @@
     return form.open(client, focusBrand);
   }
 
+  function chooseLandingTarget(lp) {
+    return Promise.all([
+      api("GET", "/api/clientes"),
+      api("GET", "/api/studio/briefs?offset=0&limit=50").catch(function () { return { briefs: [] }; })
+    ]).then(function (res) {
+      var clients = res[0] || [];
+      var briefs = (res[1] && res[1].briefs) || [];
+      return new Promise(function (resolve) {
+        var dialog = document.createElement("dialog");
+        dialog.className = "lb-dialog pf-form-dialog";
+        dialog.setAttribute("aria-labelledby", "lzDupTitle");
+        var clientOpts = clients.map(function (c) {
+          return '<option value="c:' + c.id + '">' + esc(c.nombre) + " · " + (c.es_prospecto ? "Prospecto" : c.tipo_cliente === "demo" ? "Demo" : "Real") + "</option>";
+        }).join("");
+        var briefOpts = briefs.filter(function (b) { return b.status !== "archivado"; }).map(function (b) {
+          return '<option value="b:' + esc(b.id) + '">' + esc((b.payload && b.payload.business) || "Brief") + "</option>";
+        }).join("");
+        dialog.innerHTML = '<form class="pf-form"><h2 id="lzDupTitle">Usar «' + esc(lp.nombre) + '» en otro lado</h2>' +
+          '<p class="pf-help">El original no se mueve. Una copia para otro cliente queda como borrador privado: revisá marca, datos e imágenes antes de publicar.</p>' +
+          '<label class="pf-field is-wide"><span>Cliente</span><select class="lb-input" name="destino"><option value="">Elegí un cliente</option>' + clientOpts + "</select></label>" +
+          (briefOpts ? '<label class="pf-field is-wide"><span>O un brief</span><select class="lb-input" name="brief"><option value="">Ninguno</option>' + briefOpts + "</select></label>" : "") +
+          '<p class="lb-msg" data-dup-msg role="status"></p>' +
+          '<div class="pf-form-foot"><span class="pf-form-actions">' +
+          '<button class="btn-nx-outline btn-sm" type="button" data-dup-close>Cancelar</button>' +
+          '<button class="btn-nx btn-sm" type="submit">Duplicar</button></span></div></form>';
+        document.body.appendChild(dialog);
+        var form = dialog.querySelector("form");
+        var dest = form.elements.destino;
+        var brief = form.elements.brief;
+        if (lp.cliente_id) dest.value = "c:" + lp.cliente_id;
+        var settled = false;
+        function finish(value) {
+          if (settled) return;
+          settled = true;
+          if (dialog.open) dialog.close();
+          dialog.remove();
+          resolve(value);
+        }
+        dialog.addEventListener("close", function () { finish(null); });
+        dialog.querySelector("[data-dup-close]").addEventListener("click", function () { finish(null); });
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var briefId = brief && brief.value.indexOf("b:") === 0 ? brief.value.slice(2) : "";
+          var clientId = dest.value.indexOf("c:") === 0 ? Number(dest.value.slice(2)) : 0;
+          if (!briefId && !clientId) {
+            form.querySelector("[data-dup-msg]").textContent = "Elegí un cliente o un brief.";
+            return;
+          }
+          var ready = briefId
+            ? api("POST", "/api/clientes/brief", { id: briefId }).then(function (client) { return client.id; })
+            : Promise.resolve(clientId);
+          ready.then(function (id) {
+            finish({ cliente_id: id });
+          }).catch(function (err) {
+            form.querySelector("[data-dup-msg]").textContent = err.message;
+          });
+        });
+        dialog.showModal();
+      });
+    });
+  }
+
+  function catalogDemo(lp) {
+    return lp && (lp.origen === "propuesta" || lp.origen === "demo");
+  }
+
   /* Fila de landing con acciones */
+  function manualFile(input) {
+    var file = input.files && input.files[0];
+    if (!file) return Promise.reject(new Error("Elegí un archivo HTML."));
+    if (file.size > 2000000) return Promise.reject(new Error("El archivo debe pesar como máximo 2 MB."));
+    if (!/\.html?$/i.test(file.name)) return Promise.reject(new Error("Elegí un archivo .html o .htm."));
+    return file.text();
+  }
+
+  function showManualEditor(lp, opts) {
+    var path = "/api/landings/" + lp.id;
+    var dialog = document.createElement("dialog");
+    dialog.className = "lb-dialog lz-manual-dialog";
+    dialog.setAttribute("aria-labelledby", "lzManualTitle");
+    dialog.innerHTML = '<div class="lz-manual-body"><header class="lz-manual-head"><h2 id="lzManualTitle">' + esc(lp.nombre) + '</h2>' +
+      '<button class="btn-nx-outline btn-sm" type="button" data-manual-close>Cerrar</button></header>' +
+      '<p class="lz-note">Editá el HTML con tu IA, subí la nueva versión y revisala acá. La aprobación habilita su exportación, no la publicación en el dominio del panel.</p>' +
+      '<form data-manual-form class="lz-manual-form"><label for="lzManualFile">Versión HTML adaptada (máximo 2 MB)</label>' +
+      '<input id="lzManualFile" class="lb-input" type="file" accept=".html,.htm,text/html" required>' +
+      '<button class="btn-nx" type="submit">Guardar HTML privado</button></form>' +
+      '<div class="lz-manual-actions"><a class="btn-nx-outline btn-sm" href="' + path + '/fuente" download data-manual-download>Descargar HTML</a>' +
+      '<button type="button" class="btn-nx-outline btn-sm" data-manual-preview>Ver vista previa aislada</button>' +
+      '<button type="button" class="btn-nx-outline btn-sm" data-manual-reload>Actualizar control</button></div>' +
+      '<iframe class="lz-manual-preview" title="Vista previa aislada del HTML" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>' +
+      '<p class="lz-note">En la vista privada, formularios y conexiones fetch/XHR están bloqueados; los recursos externos no autorizados pueden no mostrarse.</p>' +
+      '<section aria-labelledby="lzManualCheck"><h3 id="lzManualCheck">Control de calidad</h3>' +
+      '<p data-manual-stage role="status"></p><ul data-manual-errors></ul><ul data-manual-warnings></ul></section>' +
+      '<fieldset class="lz-release" data-manual-creative><legend>Dirección creativa</legend><p class="lz-note">Confirmá los criterios de originalidad, identidad y movimiento antes de aprobar. Esta revisión es humana.</p><div data-manual-creative-list></div></fieldset>' +
+      '<div class="lz-manual-actions"><button type="button" class="btn-nx-outline btn-sm" data-manual-review disabled>Enviar a revisión</button>' +
+      '<button type="button" class="btn-nx btn-sm" data-manual-approve disabled>Aprobar para exportación</button></div>' +
+      '<section class="lz-release" aria-labelledby="lzReleaseTitle"><h3 id="lzReleaseTitle">Publicación en hosting independiente</h3>' +
+      '<p data-manual-release-status role="status">Comprobando la preparación…</p>' +
+      '<ul data-manual-release-errors></ul><ul data-manual-release-warnings></ul>' +
+      '<a class="btn-nx btn-sm" data-manual-package download hidden>Descargar ZIP para publicar</a>' +
+      '<p class="lz-note">El ZIP contiene la web estática y las instrucciones de alojamiento. No cambia DNS, no contrata hosting y no publica nada automáticamente.</p></section>' +
+      '<p role="status" aria-live="polite" data-manual-msg></p></div>';
+    document.body.appendChild(dialog);
+    var el = function (sel) { return dialog.querySelector(sel); };
+    var form = el("[data-manual-form]"), file = el("#lzManualFile"), frame = el("iframe");
+    var review = el("[data-manual-review]"), approve = el("[data-manual-approve]");
+    var stage = el("[data-manual-stage]"), note = el("[data-manual-msg]");
+    var revision = null, busy = false, latest = null, changed = false;
+    function creativeSelection() { return Array.from(dialog.querySelectorAll("[data-manual-creative-list] input:checked")).map(function (c) { return c.value; }); }
+    function controls() {
+      form.querySelector("button").disabled = busy || revision === null;
+      review.disabled = busy || !latest || !latest.apto_para_revision || latest.estado !== "borrador";
+      var count = latest && latest.creatividad && latest.creatividad.reglas ? latest.creatividad.reglas.length : 0;
+      approve.disabled = busy || !latest || !latest.apto_para_revision || latest.estado !== "revision" || !count || creativeSelection().length !== count;
+      el("[data-manual-reload]").disabled = busy;
+      el("[data-manual-package]").hidden = busy || !latest || !latest.publicacion_independiente || !latest.publicacion_independiente.lista;
+    }
+    function items(container, values) {
+      container.replaceChildren();
+      (values || []).forEach(function (value) { var li = document.createElement("li"); li.textContent = value; container.appendChild(li); });
+    }
+    function refresh() {
+      return api("GET", path + "/fuente/qa").then(function (qa) {
+        latest = qa; revision = qa.revision;
+        stage.textContent = ({borrador: "Borrador privado", revision: "En revisión humana", aprobado: "Aprobado para exportación"})[qa.estado] || qa.estado;
+        items(el("[data-manual-errors]"), qa.errores.map(function (x) { return "Corregir: " + x; }));
+        items(el("[data-manual-warnings]"), qa.advertencias);
+        var creativeList = el("[data-manual-creative-list]"); creativeList.replaceChildren();
+        (qa.creatividad && qa.creatividad.reglas || []).forEach(function (rule) {
+          var label = document.createElement("label"), check = document.createElement("input"), detail = document.createElement("span");
+          label.className = "lz-creative-check"; check.type = "checkbox"; check.value = rule.id;
+          check.disabled = qa.estado !== "revision"; check.checked = !!(qa.creatividad_revision && qa.creatividad_revision.criterios.includes(rule.id));
+          detail.textContent = rule.label + " — " + rule.detalle; label.append(check, detail); creativeList.appendChild(label);
+        });
+        el("[data-manual-download]").textContent = qa.exportacion_aprobada ? "Descargar HTML aprobado" : "Descargar HTML";
+        el("[data-manual-download]").href = path + "/fuente" + (qa.exportacion_aprobada ? "?aprobada_revision=" + encodeURIComponent(qa.revision) : "");
+        var publication = qa.publicacion_independiente || {lista: false, errores: [], advertencias: []};
+        el("[data-manual-release-status]").textContent = publication.lista ? "Paquete listo para descargar." : publication.errores.length ? "Corregí las rutas antes de preparar el ZIP." : "Aprobá la revisión para habilitar la descarga.";
+        items(el("[data-manual-release-errors]"), publication.errores);
+        items(el("[data-manual-release-warnings]"), publication.advertencias);
+        el("[data-manual-package]").href = path + "/fuente/paquete?aprobada_revision=" + encodeURIComponent(revision);
+        if (!frame.hidden) frame.src = path + "/fuente/vista?revision=" + encodeURIComponent(revision);
+      }).catch(function (err) {
+        latest = null; revision = null; note.textContent = err.message;
+        el("[data-manual-release-status]").textContent = "No se pudo comprobar la preparación.";
+      }).finally(controls);
+    }
+    function run(action) {
+      if (busy || revision === null) return;
+      busy = true; controls(); note.textContent = "Procesando…";
+      Promise.resolve().then(action).then(function () {
+        changed = true; note.textContent = "Cambios guardados.";
+        return refresh();
+      }).catch(function (err) { note.textContent = err.message; })
+        .finally(function () { busy = false; controls(); });
+    }
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      run(function () { return manualFile(file).then(function (html) {
+        return api("PUT", path + "/fuente", {html: html, revision: revision}).then(function () { file.value = ""; });
+      }); });
+    });
+    review.addEventListener("click", function () { run(function () { return api("POST", path + "/revision", {revision: revision}); }); });
+    el("[data-manual-creative-list]").addEventListener("change", controls);
+    approve.addEventListener("click", function () {
+      if (!window.confirm("¿Revisaste el contenido, los enlaces, los contactos, las imágenes, la accesibilidad y la vista móvil? La aprobación no publica nada.")) return;
+      run(function () { return api("POST", path + "/aprobar", {revision: revision, confirmado: true, creatividad_confirmada: creativeSelection()}); });
+    });
+    el("[data-manual-preview]").addEventListener("click", function () {
+      frame.hidden = !frame.hidden;
+      if (!frame.hidden) frame.src = path + "/fuente/vista?revision=" + encodeURIComponent(revision || "");
+      else frame.removeAttribute("src");
+      this.textContent = frame.hidden ? "Ver vista previa aislada" : "Ocultar vista previa";
+    });
+    el("[data-manual-reload]").addEventListener("click", refresh);
+    el("[data-manual-close]").addEventListener("click", function () { if (!busy) dialog.close(); });
+    dialog.addEventListener("cancel", function (e) { if (busy) e.preventDefault(); });
+    dialog.addEventListener("close", function () { dialog.remove(); if (changed && opts.onChange) opts.onChange(); });
+    dialog.showModal(); controls(); refresh();
+  }
+
+  function showManualCreate(clientId, opts) {
+    api("GET", "/api/clientes").then(function (clients) {
+      var dialog = document.createElement("dialog");
+      dialog.className = "lb-dialog lz-manual-dialog";
+      dialog.setAttribute("aria-labelledby", "lzManualNewTitle");
+      dialog.innerHTML = '<form class="lz-manual-body"><header class="lz-manual-head"><h2 id="lzManualNewTitle">Nueva web a medida</h2><button type="button" class="btn-nx-outline btn-sm" data-manual-close>Cancelar</button></header>' +
+        '<label for="lzManualClient">Cliente</label><select id="lzManualClient" class="lb-input" name="cliente" required><option value="">Elegí un cliente</option>' +
+        clients.map(function (c) { return '<option value="' + c.id + '">' + esc(c.nombre) + '</option>'; }).join("") + '</select>' +
+        '<label for="lzManualName">Nombre de la web</label><input id="lzManualName" class="lb-input" name="nombre" required maxlength="100">' +
+        '<label for="lzManualNewFile">HTML completo (máximo 2 MB)</label><input id="lzManualNewFile" class="lb-input" type="file" accept=".html,.htm,text/html" required>' +
+        '<p class="lz-note">Se guarda como borrador privado. Los recursos externos no autorizados se bloquean en la vista previa.</p>' +
+        '<button type="submit" class="btn-nx">Crear borrador HTML</button><p role="status" data-manual-msg></p></form>';
+      document.body.appendChild(dialog);
+      var form = dialog.querySelector("form"), submit = form.querySelector("[type=submit]");
+      form.elements.cliente.value = String(clientId || "");
+      dialog.querySelector("[data-manual-close]").addEventListener("click", function () { if (!submit.disabled) dialog.close(); });
+      dialog.addEventListener("cancel", function (e) { if (submit.disabled) e.preventDefault(); });
+      dialog.addEventListener("close", function () { dialog.remove(); });
+      form.addEventListener("submit", function (e) {
+        e.preventDefault(); if (submit.disabled) return;
+        submit.disabled = true;
+        manualFile(dialog.querySelector("#lzManualNewFile")).then(function (html) {
+          return api("POST", "/api/landings/manual", {cliente_id: Number(form.elements.cliente.value), nombre: form.elements.nombre.value.trim(), html: html});
+        }).then(function (saved) {
+          dialog.close(); if (opts.onChange) opts.onChange(); showManualEditor(saved, opts);
+        }).catch(function (err) { dialog.querySelector("[data-manual-msg]").textContent = err.message; submit.disabled = false; });
+      });
+      dialog.showModal();
+    }).catch(function (err) { if (opts.onMessage) opts.onMessage(err.message,"warn"); });
+  }
+
+  function addManualButton(anchor, clientId, opts) {
+    if (!anchor) return;
+    var button = document.createElement("button");
+    button.type = "button"; button.className = "btn-nx-outline lz-manual-new";
+    button.textContent = "Web a medida";
+    button.addEventListener("click", function () { showManualCreate(clientId(), opts); });
+    anchor.insertAdjacentElement("afterend", button);
+  }
+
   function landingRow(lp, opts) {
     opts = opts || {};
     var li = document.createElement("li");
@@ -480,13 +729,14 @@
       ? (lp.borrador_modulos || lp.cantidad_modulos || 0)
       : (lp.cantidad_modulos == null ? (lp.items || []).length : lp.cantidad_modulos);
     var when = new Date(lp.actualizado).toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" }).replace(/ de /g, " ");
-    var meta = [plural(count, "módulo", "módulos"), '<span title="' + esc(formatDate(lp.actualizado)) + '">' + esc(when) + "</span>"];
+    var meta = catalogDemo(lp) || lp.manual_html ? [] : [plural(count, "módulo", "módulos"), '<span title="' + esc(formatDate(lp.actualizado)) + '">' + esc(when) + "</span>"];
     if (lp.plan_nombre) meta.push("Plan " + esc(lp.plan_nombre) + (lp.plan_individual ? " · propio" : " · heredado"));
     if (lp.secciones_incluidas) {
       meta.push(lp.secciones_contenido + " de " + lp.secciones_incluidas + " secciones incluidas" +
         (lp.secciones_adicionales ? " · " + lp.secciones_adicionales + " adicionales" : ""));
     }
-    meta.push(lp.medicion && lp.medicion.incluida ? "Medición propia + avanzada" : "Medición propia");
+    if (!lp.sin_asignar && !catalogDemo(lp) && !lp.manual_html) meta.push(lp.medicion && lp.medicion.incluida ? "Medición propia + avanzada" : "Medición propia");
+    if (lp.manual_html) meta.push("HTML privado · Revisión y exportación");
     var planWarn = lp.aviso_plan ? '<small><b class="pf-missing">Ampliación a revisar: ' + esc(lp.aviso_plan) + "</b></small>" : "";
     if (lp.borrador_estado && lp.borrador_estado !== "sin_borrador") {
       var stageText = { borrador: "Borrador pendiente", revision: "En revisión", aprobado: "Aprobado, sin publicar" };
@@ -494,6 +744,8 @@
     }
     if (opts.demoMode) meta.push("Orden: " + (lp.ejemplo_orden == null ? 9999 : lp.ejemplo_orden));
     if (lp.ejemplo) meta.push('<span class="lb-badge" title="Se muestra en Proyectos del sitio de venta">Ejemplo en el sitio</span>');
+    if (lp.origen === "propuesta") meta.push("Demo por link directo");
+    if (lp.origen === "demo") meta.push("Demo comercial");
     var icon = function (tag, attrs, ico, label, extra) {
       return "<" + tag + ' class="lb-act lb-act-icon' + (extra || "") + '" ' + attrs + ' title="' + label + '" aria-label="' + label + " " + esc(lp.nombre) + '">' +
         '<i class="bi ' + ico + '" aria-hidden="true"></i></' + tag + ">";
@@ -505,22 +757,33 @@
       (lp.preview ? '<img src="' + esc(lp.preview) + '" alt="Vista previa de ' + esc(lp.nombre) + '" loading="lazy">' : "") +
       '<i class="bi bi-window" aria-hidden="true"></i>' + (lp.disponible ? '</a>' : '</span>') +
       '<span class="lb-saved-text"><strong>' + esc(lp.nombre) + "</strong>" +
-      (opts.showClient ? '<small class="lb-saved-client"><a href="cliente.html?id=' + lp.cliente_id + '">' + esc(lp.cliente) + "</a></small>" : "") +
+      (opts.showClient ? '<small class="lb-saved-client">' + (lp.cliente_id ? '<a href="cliente.html?id=' + lp.cliente_id + '">' + esc(lp.cliente) + "</a>" : esc(lp.cliente || "Demo")) + "</small>" : "") +
       "<small>" + meta.join(" · ") + "</small>" +
       (lp.disponible ? "" : '<small><b class="pf-missing">Sin publicar</b></small>') + planWarn + "</span>" +
       '<span class="lb-saved-actions">' +
       (lp.disponible ? icon("a", 'href="' + esc(lp.url) + '" target="_blank" rel="noopener"', "bi-box-arrow-up-right", "Abrir") : "") +
-      (opts.onEdit
+      (lp.manual_html ? icon("button", 'type="button" data-act="manual"', "bi-pencil-square", "Revisar HTML privado") : catalogDemo(lp) ? "" : (opts.onEdit
         ? icon("button", 'type="button" data-act="edit"', "bi-pencil", "Editar")
-        : icon("a", 'href="constructor.html?landing=' + lp.id + '"', "bi-pencil", "Editar")) +
-      icon("button", 'type="button" data-act="example" aria-pressed="' + (lp.ejemplo ? "true" : "false") + '"', lp.ejemplo ? "bi-star-fill" : "bi-star", lp.ejemplo ? "Sacar de los ejemplos del sitio" : "Mostrar como ejemplo en el sitio") +
-      (opts.demoMode ? icon("button", 'type="button" data-act="order"', "bi-sort-numeric-down", "Cambiar orden de galería") : "") +
-      icon("button", 'type="button" data-act="editor"', "bi-chat-square-text", "Copiar link de pedido de cambios (portal del cliente)") +
-      (lp.medicion && lp.medicion.incluida ? icon("button", 'type="button" data-act="tracking"', "bi-graph-up", "Configurar medición avanzada") : "") +
-      icon("button", 'type="button" data-act="versions"', "bi-clock-history", "Versiones anteriores") +
-      icon("button", 'type="button" data-act="duplicate"', "bi-copy", "Duplicar") +
-      icon("button", 'type="button" data-act="delete"', "bi-trash3", "Eliminar", " is-danger") +
+        : icon("a", 'href="constructor.html?landing=' + lp.id + '"', "bi-pencil", "Editar"))) +
+      (catalogDemo(lp) || lp.manual_html ? "" : icon("button", 'type="button" data-act="example" aria-pressed="' + (lp.ejemplo ? "true" : "false") + '"', lp.ejemplo ? "bi-star-fill" : "bi-star", lp.ejemplo ? "Sacar de los ejemplos del sitio" : "Mostrar como ejemplo en el sitio")) +
+      (opts.demoMode && !catalogDemo(lp) && !lp.manual_html ? icon("button", 'type="button" data-act="order"', "bi-sort-numeric-down", "Cambiar orden de galería") : "") +
+      (catalogDemo(lp) || lp.manual_html ? "" : icon("button", 'type="button" data-act="editor"', "bi-chat-square-text", "Copiar link de pedido de cambios (portal del cliente)")) +
+      (!catalogDemo(lp) && !lp.manual_html && lp.medicion && lp.medicion.incluida ? icon("button", 'type="button" data-act="tracking"', "bi-graph-up", "Configurar medición avanzada") : "") +
+      (catalogDemo(lp) || lp.manual_html ? "" : icon("button", 'type="button" data-act="versions"', "bi-clock-history", "Versiones anteriores")) +
+      (lp.manual_html ? (lp.referencia_url ? icon("a", 'href="' + esc(lp.referencia_url) + '" target="_blank" rel="noopener"', "bi-box-arrow-up-right", "Abrir referencia original") : "") : icon("button", 'type="button" data-act="duplicate"', "bi-copy", "Duplicar para otro cliente")) +
+      (catalogDemo(lp) ? "" : icon("button", 'type="button" data-act="delete"', "bi-trash3", "Eliminar", " is-danger")) +
       "</span>";
+    if (lp.sin_asignar) {
+      var actions = li.querySelector(".lb-saved-actions");
+      actions.querySelectorAll("a[href^='constructor.html'], button[data-act]").forEach(function (el) {
+        if (el.dataset.act !== "duplicate" && el.dataset.act !== "manual") el.remove();
+        if (el.dataset.act === "duplicate" && !lp.disponible && (!lp.borrador_estado || lp.borrador_estado === "sin_borrador")) el.remove();
+      });
+      if (lp.manual_html) actions.insertAdjacentHTML("beforeend", icon("button", 'type="button" data-act="duplicate"', "bi-copy", "Copiar para otro cliente"));
+      if (!lp.manual_html && lp.borrador_estado && lp.borrador_estado !== "sin_borrador") {
+        actions.insertAdjacentHTML("beforeend", icon("a", 'href="/api/landings/' + lp.id + '/borrador/vista" target="_blank" rel="noopener"', "bi-eye", "Abrir borrador privado"));
+      }
+    }
     var thumb = li.querySelector(".lb-saved-thumb img");
     if (thumb) {
       thumb.addEventListener("error", function () {
@@ -534,6 +797,7 @@
       var act = btn.getAttribute("data-act");
       var report = opts.onMessage || function () {};
       if (act === "edit") opts.onEdit(lp);
+      if (act === "manual") showManualEditor(lp, opts);
       if (act === "example") {
         btn.disabled = true;
         api("PUT", "/api/landings/" + lp.id, { ejemplo: !lp.ejemplo }).then(function (saved) {
@@ -559,13 +823,19 @@
       if (act === "tracking") showTracking(lp, report, opts.onChange);
       if (act === "versions") showVersions(lp, report);
       if (act === "duplicate") {
-        btn.disabled = true;
-        api("POST", "/api/landings/" + lp.id + "/duplicate")
-          .then(function (copy) {
-            report("Se creó «" + copy.nombre + "».", "ok");
+        chooseLandingTarget(lp).then(function (target) {
+          if (!target) return;
+          btn.disabled = true;
+          var req = lp.origen === "propuesta"
+            ? api("POST", "/api/propuestas/usar", { archivo: lp.archivo, cliente_id: target.cliente_id, nombre: lp.nombre })
+            : lp.origen === "demo"
+              ? api("POST", "/api/demos/usar", { archivo: lp.archivo, cliente_id: target.cliente_id, nombre: lp.nombre })
+              : api("POST", "/api/landings/" + lp.id + "/duplicate", { cliente_id: target.cliente_id });
+          return req.then(function (copy) {
+            report("«" + copy.nombre + "» quedó en " + (copy.cliente || "el cliente elegido") + (copy.manual_html ? " como referencia privada. Descargá el HTML desde su ficha." : copy.borrador_estado === "borrador" ? " como borrador privado. Revisalo antes de publicar." : "."), "ok");
             if (opts.onChange) opts.onChange();
-          })
-          .catch(function (err) { btn.disabled = false; report(err.message, "warn"); });
+          }).catch(function (err) { btn.disabled = false; report(err.message, "warn"); });
+        });
       }
       var question = "¿Eliminar «" + lp.nombre + "»? Deja de estar online cuando publiques.";
       if (act === "delete" && confirm(question)) {
@@ -675,7 +945,7 @@
           (c.telefono ? '<li><i class="bi bi-telephone"></i>' + esc(c.telefono) + "</li>" : "") +
           (!c.contacto && !c.email && !c.telefono ? '<li class="is-muted"><i class="bi bi-info-circle"></i>Sin datos de contacto</li>' : "") +
           "</ul>" +
-          '<div class="pf-client-foot"><span class="lb-badge">' + plural(c.landings, "landing", "landings") + " · " + (c.tipo_cliente === "demo" ? "Demo" : "Real") + (c.plan ? " · " + esc(planName(c.plan)) : "") + "</span>" +
+          '<div class="pf-client-foot"><span class="lb-badge">' + plural(c.landings, "landing", "landings") + " · " + (c.es_prospecto ? "Prospecto" : c.tipo_cliente === "demo" ? "Demo" : "Real") + (c.plan ? " · " + esc(planName(c.plan)) : "") + "</span>" +
           '<span class="pf-client-actions">' +
           '<a class="lb-act" href="cliente.html?id=' + c.id + '">Ver ficha <i class="bi bi-arrow-right"></i></a></span></div>';
         grid.appendChild(art);
@@ -694,6 +964,22 @@
         .catch(function (err) { say(msg, err.message, "warn"); });
     }
 
+    var reset = document.querySelector("[data-pf-reset-clients]");
+    if (reset && !typeFilter) {
+      reset.hidden = false;
+      reset.addEventListener("click", function () {
+        reset.disabled = true;
+        api("GET", "/api/clientes/reinicio").then(function (info) {
+          if (!info.clientes) { say(msg, "No hay clientes que eliminar.", "ok"); return; }
+          var check = window.prompt("Se eliminarán " + info.clientes + " clientes y se conservarán " + info.landings + " landings sin asignar. Los portales anteriores dejarán de funcionar. Escribí ELIMINAR CLIENTES para confirmar.");
+          if (check !== "ELIMINAR CLIENTES") return;
+          return api("POST", "/api/clientes/reinicio", {confirmar: check, revision: info.revision}).then(function (result) {
+            say(msg, result.clientes_eliminados + " clientes eliminados; " + result.landings_conservadas + " landings conservadas en Sin asignar.", "ok");
+            return load();
+          });
+        }).catch(function (err) { say(msg, err.message, "warn"); }).finally(function () { reset.disabled = false; });
+      });
+    }
     document.querySelector("[data-pf-new-client]").addEventListener("click", function () {
       clientForm(null).then(function (saved) {
         if (!saved) return;
@@ -727,6 +1013,7 @@
     var newLanding = document.querySelector("[data-pf-new-landing]");
     var countEl = document.querySelector("[data-pf-landings-count]");
     var freshKeys = {}; // contraseñas recién generadas: solo viven mientras esta página está abierta
+    addManualButton(newLanding, function () { return id; }, { onChange: load, onMessage: function (t, tone) { say(msg,t,tone); } });
 
     function row(icon, label, value) {
       return value ? '<div class="cf-row"><dt><i class="bi bi-' + icon + '" aria-hidden="true"></i>' + label + "</dt><dd>" + value + "</dd></div>" : "";
@@ -993,9 +1280,9 @@
               '<p class="cf-kicker">' + esc(c.rubro || "Cliente") + "</p>" +
               "<h2>" + esc(c.nombre) + "</h2>" +
               '<p class="cf-hero-meta">' + status(c) +
-                '<span class="cf-pill' + (plan ? " is-plan" : "") + '"><i class="bi bi-stars" aria-hidden="true"></i> ' + esc(plan ? "Plan " + plan.nombre : "Sin plan") + "</span>" +
-                '<span class="cf-pill"><i class="bi bi-' + (c.tipo_cliente === "demo" ? "easel" : "patch-check") + '" aria-hidden="true"></i> ' + (c.tipo_cliente === "demo" ? "Demo" : "Cliente real") + "</span>" +
-                (since ? '<span class="cf-since">Cliente desde ' + esc(since) + "</span>" : "") +
+                '<span class="cf-pill' + (plan ? " is-plan" : "") + '"><i class="bi bi-stars" aria-hidden="true"></i> ' + esc(plan ? "Plan " + plan.nombre : "A medida") + "</span>" +
+                '<span class="cf-pill"><i class="bi bi-' + (c.tipo_cliente === "demo" ? "easel" : "patch-check") + '" aria-hidden="true"></i> ' + (c.es_prospecto ? "Prospecto · brief" : c.tipo_cliente === "demo" ? "Demo" : "Cliente real") + "</span>" +
+                (since ? '<span class="cf-since">' + (c.es_prospecto ? 'Brief desde ' : 'Cliente desde ') + esc(since) + "</span>" : "") +
               "</p>" +
             "</div>" +
           "</div>" +
@@ -1063,7 +1350,7 @@
         '<div class="cf-col">' +
 
           '<section class="cf-card cf-plan" aria-labelledby="pf-plan">' +
-            '<div class="cf-card-head"><span class="cf-icon"><i class="bi bi-stars" aria-hidden="true"></i></span><div><h2 id="pf-plan">Plan</h2>' +
+            '<div class="cf-card-head"><span class="cf-icon"><i class="bi bi-stars" aria-hidden="true"></i></span><div><h2 id="pf-plan">Modelo comercial</h2>' +
             "<p>" + esc(venceText) + "</p></div></div>" +
             (plan
               ? '<div class="cf-plan-name"><strong>' + esc(plan.nombre) + "</strong>" + (plan.mensual ? "<span>" + esc(money(plan.mensual)) + " / mes</span>" : "") + "</div>" +
@@ -1073,8 +1360,8 @@
                   '<li class="' + (plan.turnos ? "" : "is-off") + '"><i class="bi bi-' + (plan.turnos ? "check-circle-fill" : "x-circle") + '" aria-hidden="true"></i> Reserva de turnos</li>' +
                   '<li class="' + (plan.medicion ? "" : "is-off") + '"><i class="bi bi-' + (plan.medicion ? "check-circle-fill" : "x-circle") + '" aria-hidden="true"></i> Analytics y Píxel de Meta</li>' +
                 "</ul>"
-              : '<p class="cf-empty">Sin plan: no tiene límites. Sirve para demos y pruebas.</p>') +
-            '<details class="cf-details"><summary>Cambiar plan o vencimiento</summary>' +
+              : '<p class="cf-empty">Web a medida. Definí alcance, implementación y mantenimiento en Propuesta a medida.</p>') +
+            '<details class="cf-details"' + (c.plan ? '' : ' hidden') + '><summary>Plan histórico y vencimiento</summary>' +
               '<form class="cf-form" data-pf-plan>' +
                 '<label>Plan <select name="plan"><option value="">Sin plan</option>' + PLANS.map(function (p) {
                   return '<option value="' + esc(p.id) + '">' + esc(p.nombre) + "</option>";
@@ -1269,12 +1556,13 @@
     }
     var params = new URLSearchParams(location.search);
     var preset = params.get("cliente") || "";
+    addManualButton(newLanding, function () { return select.value; }, { onChange: load, onMessage: function (t, tone) { say(msg,t,tone); } });
 
     function render() {
       var q = normalize(search.value.trim());
       var cid = select.value;
       var shown = landings.filter(function (lp) {
-        return (!demoMode || demoIds.has(lp.cliente_id)) && (!cid || String(lp.cliente_id) === cid) && (!q || normalize(lp.nombre + " " + lp.cliente).indexOf(q) !== -1);
+        return (!demoMode || demoIds.has(lp.cliente_id) || catalogDemo(lp)) && (!cid || (cid === "sin-asignar" ? lp.sin_asignar : String(lp.cliente_id) === cid)) && (!q || normalize(lp.nombre + " " + lp.cliente).indexOf(q) !== -1);
       });
       if (demoMode) shown.sort(function (a, b) { return (a.ejemplo_orden == null ? 9999 : a.ejemplo_orden) - (b.ejemplo_orden == null ? 9999 : b.ejemplo_orden) || a.id - b.id; });
       list.innerHTML = "";
@@ -1290,11 +1578,11 @@
         select.setAttribute("aria-label", "Elegir perfil de demostración");
         if (!cid) empty.textContent = shown.length ? "" : "Creá una demo para empezar a diseñar tu portfolio.";
       }
-      newLanding.href = "constructor.html" + (cid ? "?cliente=" + cid : "");
+      newLanding.href = "constructor.html" + (cid && cid !== "sin-asignar" ? "?cliente=" + cid : "");
     }
 
     function load() {
-      return Promise.all([api("GET", "/api/clientes"), api("GET", "/api/landings")]).then(function (res) {
+      return Promise.all([api("GET", "/api/clientes"), api("GET", "/api/landings"), api("GET", "/api/catalogo/demos").catch(function () { return []; })]).then(function (res) {
         demoIds = new Set(res[0].filter(function (c) { return c.tipo_cliente === "demo"; }).map(function (c) { return c.id; }));
         if (demoMode) res[0] = res[0].filter(function (c) { return demoIds.has(c.id); });
         var current = select.value || preset;
@@ -1302,8 +1590,10 @@
         select.innerHTML = '<option value="">' + (demoMode ? "Todos los perfiles demo" : "Todos los clientes") + '</option>' + res[0].map(function (c) {
           return '<option value="' + c.id + '">' + esc(c.nombre) + " (" + c.landings + ")</option>";
         }).join("");
-        select.value = res[0].some(function (c) { return String(c.id) === current; }) ? current : "";
-        landings = demoMode ? res[1].filter(function (lp) { return demoIds.has(lp.cliente_id); }) : res[1];
+        if (!demoMode) select.insertAdjacentHTML("beforeend", '<option value="sin-asignar">Sin asignar</option>');
+        select.value = ((!demoMode && current === "sin-asignar") || res[0].some(function (c) { return String(c.id) === current; })) ? current : "";
+        var allLandings = res[1].concat(Array.isArray(res[2]) ? res[2] : []);
+        landings = demoMode ? allLandings.filter(function (lp) { return demoIds.has(lp.cliente_id) || catalogDemo(lp); }) : allLandings;
         render();
       }).catch(function (err) { say(msg, err.message, "warn"); });
     }
@@ -1441,7 +1731,7 @@
   if (/\/(?:landings|configuracion)\.html$/.test(location.pathname)) addPublish();
 
   function addLogout() {
-    var nav = document.querySelector(".lib-header nav");
+    var nav = document.querySelector(".lib-header nav, header.header .topnav");
     if (!nav || !SESSION.requiere || nav.querySelector("[data-pf-logout]")) return;
     var btn = document.createElement("button");
     btn.type = "button";

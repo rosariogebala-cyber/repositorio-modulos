@@ -20,6 +20,12 @@
 @media(max-width:800px){.category-bar{position:sticky}.category-inner{flex-wrap:nowrap;overflow-x:auto;padding-bottom:3px}.category{flex-shrink:0}}
 .topnav a.active{padding:9px 0}@media(max-width:800px){.topnav{gap:18px;scrollbar-width:none}.topnav::-webkit-scrollbar{display:none}}
 
+.lz-views{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:14px max(4.2vw,24px);background:#fff;border-bottom:1px solid #eceaf6}
+.lz-views a{color:#343754;background:#fff;border:1px solid #dadbec;border-radius:24px;font:600 .88rem/1.4 Inter,sans-serif;padding:12px 18px;text-decoration:none;white-space:nowrap}
+.lz-views a:hover{border-color:#4128d1;color:#4128d1}
+.lz-views a[aria-current]{color:#fff;background:#4128d1;border-color:#4128d1}
+.topnav a.is-current,.topnav a.active{font-weight:600;color:#0f1332;border-bottom:2px solid #4128d1;padding:9px 0}
+.topnav .lib-logout{border:0;background:none;color:#262d59;font:600 12px Inter,sans-serif;cursor:pointer}
 .site-skip { position: fixed; inset: 12px auto auto 12px; z-index: 1100; padding: 12px 16px; background: #fff; color: #17132b; }
 .site-skip:not(:focus) { clip-path: inset(50%); }
 .site-skip:focus-visible { outline: 3px solid currentColor; }

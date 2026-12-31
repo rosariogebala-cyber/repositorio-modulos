@@ -11,5 +11,7 @@
 .crm .btn-lime{background:#d3fa73;color:#182815}
 .crm .btn:hover{box-shadow:inset 0 0 0 2px currentColor}
 .crm .crm-list,.crm .crm-detail,.crm .crm-filters>*{min-width:0}
+.crm :is(h1,h2,h3,h4,summary){text-wrap:balance}
+.crm :is(p,li,blockquote,figcaption){text-wrap:pretty}
 .crm .crm-title p{max-width:60ch}
 .crm .text-button{background:none;border:0}

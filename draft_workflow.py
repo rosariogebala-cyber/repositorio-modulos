@@ -32,7 +32,7 @@ def write(s, landing_id, draft):
 def project(s, landing_id):
     with s.store("clientes", "landings", save=False) as db:
         row = s.find_landing(db, landing_id)
-        client = s.find_client(db, row["cliente_id"])
+        client = s.landing_client(db, row)
         result = s.landing_dict(row, client)
     draft = read(s, landing_id)
     result["publicada"] = bool(row.get("html"))
@@ -78,6 +78,8 @@ def save(s, data, landing_id=None):
         client = s.find_client(db, int(content.get("cliente_id") or 0))
         if landing_id:
             row = s.find_landing(db, landing_id)
+            if row.get("manual_html"):
+                raise s.ApiError(409, "La referencia HTML se adapta fuera del constructor de módulos.")
             if row["cliente_id"] != client["id"]:
                 raise s.ApiError(409, "No se permite cambiar el cliente desde un borrador.")
         else:
@@ -85,16 +87,16 @@ def save(s, data, landing_id=None):
             slug = s.slugify(name)
             if any(r["cliente_id"] == client["id"] and r["slug"] == slug for r in db["landings"]):
                 raise s.ApiError(409, "Ya existe una landing con ese nombre para este cliente.")
-            plan_id = content.get("plan_id") or client.get("plan")
+            plan_id = content.get("plan_id") or client.get("plan") or ""
             plan = next((p for p in (s.read_data("planes", {}).get("planes") or [])
                          if p.get("id") == plan_id), None)
-            if not plan:
-                raise s.ApiError(400, "Seleccioná un plan válido.")
+            if plan_id and not plan:
+                raise s.ApiError(400, "El plan histórico no es válido.")
             stamp = s.now_ms()
             row = {"id": s.next_id(db["landings"]), "cliente_id": client["id"], "nombre": name,
                    "slug": slug, "creado": stamp, "actualizado": stamp,
                    "html": "", "items": [], "estilo": "", "ejemplo": False,
-                   "plan_id": plan_id, "plan_condiciones": dict(plan)}
+                   "plan_id": plan_id, "plan_condiciones": dict(plan) if plan else None}
             db["landings"].append(row)
         landing_id = row["id"]
         row["borrador_estado"] = "borrador"
@@ -146,6 +148,8 @@ def content_warnings(s, html, client):
 
 
 def quality_errors(s, landing_id, draft):
+    if draft.get("manual_html"):
+        return s.manual_html.analyze(s, draft)["errores"]
     content = draft["contenido"]
     with s.store("clientes", "landings", save=False) as db:
         row = s.find_landing(db, landing_id)
@@ -163,9 +167,9 @@ def quality_errors(s, landing_id, draft):
     plan_id = content.get("plan_id") or row.get("plan_id") or client.get("plan")
     plan = next((p for p in (s.read_data("planes", {}).get("planes") or [])
                  if p.get("id") == plan_id), None)
-    if not plan:
-        errors.append("el plan no está configurado")
-    elif len(s.content_sections(items)) > int(plan.get("secciones") or 0) and not draft.get("extras_aprobados"):
+    if plan_id and not plan:
+        errors.append("el plan histórico no está configurado")
+    elif plan and len(s.content_sections(items)) > int(plan.get("secciones") or 0) and not draft.get("extras_aprobados"):
         errors.append("hay secciones adicionales sin aprobación comercial")
     public_html = s.publish_html(html, items, s.logo_ref(client))
     rendered = s.accessible_landing(public_html, content.get("nombre") or "",
@@ -186,6 +190,8 @@ def move(s, landing_id, action, data):
     draft = read(s, landing_id)
     if not draft:
         raise s.ApiError(404, "No hay borrador para revisar.")
+    if draft.get("manual_html"):
+        return s.manual_html.move(s, landing_id, action, data)
     if not isinstance(data, dict) or data.get("revision") != draft.get("revision"):
         raise s.ApiError(409, "El borrador cambió; recargá para continuar.")
     if action == "revision" and draft["estado"] == "borrador":
@@ -201,6 +207,7 @@ def move(s, landing_id, action, data):
         errors = quality_errors(s, landing_id, draft)
         if errors:
             raise s.ApiError(400, "Corregí antes de aprobar: " + "; ".join(errors[:8]))
+        s.creative_review(data, draft)
         draft["estado"] = "aprobado"
         draft["aprobada_revision"] = draft["revision"]
     elif action == "publicar" and draft["estado"] == "aprobado":
@@ -211,11 +218,14 @@ def move(s, landing_id, action, data):
             raise s.ApiError(400, "Publicación bloqueada: " + "; ".join(errors[:8]))
         # ÚNICO punto que escribe la landing pública.
         published = s.save_landing(draft["contenido"], landing_id, origen="aprobado_por_equipo")
-        if draft.get("extras_aprobados"):
+        if draft.get("extras_aprobados") or draft.get("creatividad_revision"):
             with s.store("landings") as db:
                 row = s.find_landing(db, landing_id)
-                row["extras_aprobados"] = True
-                row["aprobacion_comercial_fecha"] = draft.get("aprobacion_comercial_fecha")
+                if draft.get("extras_aprobados"):
+                    row["extras_aprobados"] = True
+                    row["aprobacion_comercial_fecha"] = draft.get("aprobacion_comercial_fecha")
+                if draft.get("creatividad_revision"):
+                    row["creatividad_revision"] = draft["creatividad_revision"]
         s.FILES.delete("datos", path(landing_id))
         published["borrador_estado"] = "sin_borrador"
         return published
@@ -250,6 +260,8 @@ def qa_summary(s, landing_id):
     draft = read(s, landing_id)
     if not draft:
         raise s.ApiError(404, "Guardá un borrador antes de analizarlo.")
+    if draft.get("manual_html"):
+        return s.manual_html.qa(s, landing_id)
     content = draft["contenido"]
     errors = quality_errors(s, landing_id, draft)
     sections = len(s.content_sections(content.get("items") or []))
@@ -269,19 +281,23 @@ def qa_summary(s, landing_id):
     if len(html.encode("utf-8")) > 1_000_000:
         warnings.append("El documento HTML supera 1 MB; revisá imágenes incrustadas y peso de página.")
     return {"apto_para_revision": not errors, "errores": errors, "advertencias": warnings,
-            "plan": plan.get("nombre") if plan else "",
+            "plan": plan.get("nombre") if plan else "A medida",
             "secciones": sections, "limite": int(plan.get("secciones") or 0) if plan else 0,
             "extras_aprobados": bool(draft.get("extras_aprobados")),
-            "estado": draft.get("estado"), "revision": draft.get("revision")}
+            "estado": draft.get("estado"), "revision": draft.get("revision"),
+            "creatividad": s.default_rules().get("creatividad", {}),
+            "creatividad_revision": draft.get("creatividad_revision") if (draft.get("creatividad_revision") or {}).get("revision") == draft["revision"] else None}
 
 
 def preview(s, landing_id):
     draft = read(s, landing_id)
     if not draft:
         raise s.ApiError(404, "No hay borrador para previsualizar.")
+    if draft.get("manual_html"):
+        raise s.ApiError(409, "Descargá el HTML privado o abrí la referencia original; no se ejecuta código libre en el panel.")
     with s.store("clientes", "landings", save=False) as db:
         row = s.find_landing(db, landing_id)
-        client = s.find_client(db, row["cliente_id"])
+        client = s.landing_client(db, row)
     content = draft["contenido"]
     html = s.publish_html(content["html"], content["items"], s.logo_ref(client))
     return s.accessible_landing(html, content["nombre"], client.get("color_primario"), client)

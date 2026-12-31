@@ -94,7 +94,7 @@
         }
         var link = element("a","gc-alert-action","Ver y resolver");
         // La URL viene exclusivamente del backend autenticado.
-        if (!/^cliente\.html\?id=\d+#(?:gcFinanceTitle|gcContractTitle|cf-revisar)$/.test(entry.url)) {
+        if (!/^cliente\.html\?id=\d+#(?:gcFinanceTitle|gcContractTitle|cf-revisar|gcHostingTitle)$/.test(entry.url)) {
           return;
         }
         link.href = entry.url;
@@ -168,7 +168,7 @@
       var summary = data.resumen;
       kpis.replaceChildren();
       [["Clientes reales",summary.total],["Reales activos",summary.activos],["Alertas urgentes",(data.alertas_resumen || {}).urgentes || 0],
-       ["Landings publicadas",summary.landings_publicadas],
+       ["Landings publicadas en panel",summary.landings_publicadas],["Externas registradas",summary.externas_registradas || 0],
        ["Cambios pendientes",summary.solicitudes_pendientes],
        ["Clientes con pagos pendientes",summary.clientes_con_pagos_pendientes],
        ["Clientes con pagos vencidos",summary.clientes_con_pagos_vencidos]].forEach(function (row) {
@@ -277,8 +277,8 @@
         var li = element("li","gc-360-item");
         li.appendChild(element("strong",alert.prioridad <= 1 ? "gc-danger" : "",alert.titulo));
         li.appendChild(element("span","gc-muted",alert.detalle));
-        var href = ["pago","cambio","seguimiento"].includes(alert.tipo)
-          ? {pago:"#gcFinanceTitle",cambio:"#gc360Requests",seguimiento:"#gcContractTitle"}[alert.tipo] : "#gc360Overview";
+        var href = ["pago","cambio","seguimiento","alojamiento"].includes(alert.tipo)
+          ? {pago:"#gcFinanceTitle",cambio:"#gc360Requests",seguimiento:"#gcContractTitle",alojamiento:"#gcHostingTitle"}[alert.tipo] : "#gc360Overview";
         var link = element("a","","Ver detalle"); link.href=href;li.appendChild(link);
         summaryAlerts.appendChild(li);
       });

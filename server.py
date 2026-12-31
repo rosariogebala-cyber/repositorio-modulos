@@ -20,7 +20,12 @@ import datetime
 import draft_workflow
 import brand_manual
 import client_management
+import commercial_proposals
+import hosting_management
 import studio_panel
+import legal_requests
+import catalog_demos
+import manual_html
 import secrets
 import hashlib
 import hmac
@@ -79,12 +84,24 @@ ABS_REF = re.compile(r"""(?<=["'(\s,=])/(?=(?:maquetas|assets|l|privacidad|termi
 
 ROUTES = [
     (re.compile(r"^/api/gestion/clientes$"), "gestion-clientes"),
+    (re.compile(r"^/api/clientes/(\d+)/alojamientos$"), "alojamientos"),
+    (re.compile(r"^/api/clientes/(\d+)/propuestas-comerciales$"), "propuestas-comerciales"),
     (re.compile(r"^/api/gestion/clientes/(\d+)$"), "gestion-cliente"),
     (re.compile(r"^/api/gestion/clientes/(\d+)/movimientos$"), "gestion-movimientos"),
+    (re.compile(r"^/api/clientes/reinicio$"), "reinicio-clientes"),
     (re.compile(r"^/api/clientes$"), "clientes"),
+    (re.compile(r"^/api/clientes/brief$"), "cliente-brief"),
     (re.compile(r"^/api/clientes/(\d+)/plan$"), "plan"),
     (re.compile(r"^/api/clientes/(\d+)/pedidos$"), "pedidos"),
     (re.compile(r"^/api/clientes/(\d+)$"), "cliente"),
+    (re.compile(r"^/api/catalogo/demos$"), "catalogo-demos"),
+    (re.compile(r"^/api/propuestas/usar$"), "propuesta-usar"),
+    (re.compile(r"^/api/demos/usar$"), "demo-usar"),
+    (re.compile(r"^/api/landings/manual$"), "manual-nuevo"),
+    (re.compile(r"^/api/landings/(\d+)/fuente/vista$"), "fuente-vista"),
+    (re.compile(r"^/api/landings/(\d+)/fuente/qa$"), "fuente-qa"),
+    (re.compile(r"^/api/landings/(\d+)/fuente/paquete$"), "fuente-paquete"),
+    (re.compile(r"^/api/landings/(\d+)/fuente$"), "fuente-manual"),
     (re.compile(r"^/api/borradores$"), "borradores"),
     (re.compile(r"^/api/landings/(\d+)/borrador/vista$"), "borrador-vista"),
     (re.compile(r"^/api/landings/(\d+)/borrador$"), "borrador"),
@@ -717,21 +734,39 @@ def read_config():
     return config
 
 
-def read_rules():
-    data = read_data("reglas", {})
-    if data:
-        return data
+def default_rules():
     try:
         with open(os.path.join(DATA, "reglas.json"), encoding="utf-8") as fh:
-            data = json.load(fh)
-        return data if isinstance(data, dict) else {}
+            rules = json.load(fh)
+        return rules if isinstance(rules, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def read_rules():
+    defaults = default_rules()
+    data = read_data("reglas", {})
+    if not isinstance(data, dict) or not data:
+        return defaults
+    # No sobrescribir las configuraciones privadas previas de estructura, textos e imágenes.
+    # La política creativa es común a todo el equipo y se versiona con el código.
+    return dict(data, creatividad=defaults.get("creatividad", {}))
+
+
+def creative_review(data, draft):
+    policy = default_rules().get("creatividad") or {}
+    required = [rule["id"] for rule in policy.get("reglas", [])]
+    confirmed = data.get("creatividad_confirmada")
+    if not required or not isinstance(confirmed, list) or sorted(str(item) for item in confirmed) != sorted(required):
+        raise ApiError(409, "Confirmá todos los criterios de dirección creativa antes de aprobar.")
+    draft["creatividad_revision"] = {"version": policy["version"], "revision": draft["revision"], "criterios": required,
+                                     "fecha": now_ms()}
 
 
 def save_rules(data):
     if not isinstance(data.get("textos"), dict) or not isinstance(data.get("imagenes"), dict):
         raise ApiError(400, "Las reglas no tienen el formato esperado")
+    data["creatividad"] = default_rules().get("creatividad", {})
     data["actualizado"] = now_ms()
     with _lock:
         write_data("reglas", data)
@@ -1055,7 +1090,7 @@ def record_visit(data, user_agent, ip=""):
     except (TypeError, ValueError):
         landing_id = 0
     landing = landing_owner(landing_id)
-    if not landing or not RECORD.available():
+    if not landing or landing.get("cliente_id") is None or not RECORD.available():
         return {"ok": True}
     day = time.strftime("%Y-%m-%d")
     if ip:
@@ -1078,8 +1113,8 @@ def record_lead(data, ip=""):
     except (TypeError, ValueError):
         landing_id = 0
     landing = landing_owner(landing_id)
-    if not landing:
-        raise ApiError(404, "La página no existe.")
+    if not landing or landing.get("cliente_id") is None:
+        raise ApiError(404, "La página no recibe consultas por el momento.")
     fields = data.get("datos") if isinstance(data.get("datos"), dict) else {}
     clean = {}
     for key, value in list(fields.items())[:20]:
@@ -1798,6 +1833,11 @@ def find_client(db, client_id):
     raise ApiError(404, "El cliente no existe")
 
 
+def is_brief_prospect(row):
+    # Una ficha importada de un brief real sigue fuera de la cartera hasta confirmar.
+    return client_type(row) == "demo" and bool(row.get("brief_id"))
+
+
 def client_dict(row, count=None, with_password=True):
     data = {k: v for k, v in row.items() if k != "portal"}
     access = row.get("portal") or {}
@@ -1806,6 +1846,7 @@ def client_dict(row, count=None, with_password=True):
     data["portal_clave"] = ""
     data["pidio_clave"] = access.get("pidio_clave") or 0
     data["tipo_cliente"] = client_type(row)
+    data["es_prospecto"] = is_brief_prospect(row)
     data["logo_url"] = logo_ref(row)
     data["carpeta"] = "/l/" + row["slug"] + "/"
     data["editor"] = editor_url(row)
@@ -1886,7 +1927,7 @@ def clean_client(data, previous=None):
 
 def unique_client_slug(db, nombre, exclude_id=0):
     base = slugify(nombre, "cliente")
-    taken = {c["slug"] for c in db["clientes"] if c["id"] != exclude_id}
+    taken = {c["slug"] for c in db["clientes"] if c["id"] != exclude_id} | set(client_reservations()["slugs"])
     slug, n = base, 2
     while slug in taken:
         slug, n = "%s-%d" % (base, n), n + 1
@@ -1979,6 +2020,61 @@ def remove_logo(slug):
             FILES.delete("modulos", path)
 
 
+def client_reservations():
+    raw = FILES.read("datos", "data/clientes-reservados.json")
+    return json.loads(raw.decode("utf-8")) if raw else {"max_id": 0, "slugs": []}
+
+
+def next_client_id(rows):
+    return max([client_reservations()["max_id"]] + [r["id"] for r in rows]) + 1
+
+
+def detached_owner(row):
+    """Solo metadatos de ruta y marca, nunca una cuenta de cliente ni credenciales."""
+    return {"id": None, "nombre": "Sin asignar", "slug": row["ruta_cliente"],
+            "tipo_cliente": row.get("tipo_cliente_archivado", "real"),
+            "logo": row.get("logo_archivado") or "", "actualizado": row.get("actualizado") or 0}
+
+
+def landing_client(db, row):
+    if row.get("cliente_id") is None and row.get("ruta_cliente"):
+        return detached_owner(row)
+    return find_client(db, row["cliente_id"])
+
+
+def reset_clients(payload=None):
+    """Elimina las cuentas activas, conservando las filas de landings y los archivos.
+    La confirmación depende del estado observado para evitar borrar altas nuevas.
+    """
+    with store("clientes", "landings", save=payload is not None) as db:
+        clients = {c["id"]: c for c in db["clientes"]}
+        fingerprint = hashlib.sha256(json.dumps(db, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+        result = {"clientes": len(clients), "landings": len(db["landings"]), "revision": fingerprint}
+        if payload is None:
+            return result
+        if not isinstance(payload, dict) or payload.get("confirmar") != "ELIMINAR CLIENTES":
+            raise ApiError(400, "Confirmá la eliminación de clientes.")
+        if payload.get("revision") != fingerprint:
+            raise ApiError(409, "Los datos cambiaron. Volvé a revisar el resumen.")
+        reserved = client_reservations()
+        reserved["max_id"] = max([reserved["max_id"]] + list(clients))
+        reserved["slugs"] = sorted(set(reserved["slugs"]) | {c["slug"] for c in clients.values()})
+        for row in db["landings"]:
+            if row.get("cliente_id") is None and row.get("ruta_cliente"):
+                continue
+            client = clients.get(row["cliente_id"])
+            if not client:
+                raise ApiError(409, "Hay una landing sin una ruta de origen válida. No se borró nada.")
+            row["ruta_cliente"] = client["slug"]
+            row["logo_archivado"] = client.get("logo") or ""
+            row["tipo_cliente_archivado"] = client_type(client)
+            row["cliente_id"] = None
+        # Los antiguos IDs y rutas no se reutilizan: evita accesos a archivos y estadísticas históricas.
+        FILES.write("datos", "data/clientes-reservados.json", json.dumps(reserved).encode("utf-8"))
+        db["clientes"].clear()
+    return {"ok": True, "clientes_eliminados": result["clientes"], "landings_conservadas": result["landings"]}
+
+
 def next_id(rows):
     return max([r["id"] for r in rows] or [0]) + 1
 
@@ -2006,11 +2102,54 @@ def create_client(data):
     values = clean_client(data)
     with store("clientes") as db:
         values["slug"] = unique_client_slug(db, values["nombre"])
-        values["id"] = next_id(db["clientes"])
+        values["id"] = next_client_id(db["clientes"])
         values["logo"] = write_logo(values["slug"], data["logo_data"]) if data.get("logo_data") else ""
         values["plan"] = values["plan_vence"] = ""
         values["creado"] = values["actualizado"] = now_ms()
         brand_manual.persist(sys.modules[__name__], values, data)
+        db["clientes"].append(values)
+    return client_dict(values, 0)
+
+
+def client_from_brief(brief_id, confirmar=False):
+    """Vincula el ID de Studio a una sola ficha privada, incluso si se reintenta el pedido."""
+    if not isinstance(brief_id, str) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", brief_id):
+        raise ApiError(400, "El ID del brief no es válido.")
+    with store("clientes", save=False) as db:
+        existing = next((r for r in db["clientes"] if r.get("brief_id") == brief_id), None)
+        if existing and (not confirmar or client_type(existing) == "real"):
+            return client_dict(existing)
+    try:
+        brief = studio_panel.find_brief(brief_id)
+    except studio_panel.BriefLookupError as err:
+        raise ApiError(err.status, str(err)) from None
+    if brief.get("status") == "archivado":
+        raise ApiError(409, "El brief está archivado.")
+    if confirmar and brief.get("status") != "cliente":
+        raise ApiError(409, "Primero registrá la confirmación del cliente en el brief.")
+    payload = brief.get("payload")
+    if not isinstance(payload, dict):
+        raise ApiError(502, "Studio devolvió un brief inválido.")
+    def field(key, limit=200):
+        value = payload.get(key)
+        return value.strip()[:limit] if isinstance(value, str) else ""
+    contact = field("contact")
+    phone = re.sub(r"[ ()-]", "", contact)
+    email = contact if EMAIL_RE.fullmatch(contact) else ""
+    phone = phone if re.fullmatch(r"\+[1-9][0-9]{7,14}", phone) else ""
+    values = clean_client({"nombre": field("business"), "rubro": field("sector"),
+                           "contacto": field("name") or (contact if not email and not phone else ""),
+                           "email": email, "telefono": phone,
+                           "tipo_cliente": "real" if brief.get("status") == "cliente" else "demo"})
+    with store("clientes") as db:
+        existing = next((r for r in db["clientes"] if r.get("brief_id") == brief_id), None)
+        if existing:
+            if confirmar and client_type(existing) == "demo":
+                existing.update(tipo_cliente="real", actualizado=now_ms())
+            return client_dict(existing)
+        values.update(brief_id=brief_id, slug=unique_client_slug(db, values["nombre"]),
+                      id=next_client_id(db["clientes"]), logo="", plan="", plan_vence="",
+                      creado=now_ms(), actualizado=now_ms())
         db["clientes"].append(values)
     return client_dict(values, 0)
 
@@ -2043,6 +2182,8 @@ def delete_client(client_id):
         db["clientes"].remove(row)
     FILES.delete("modulos", "l/" + row["slug"])
     FILES.delete("datos", client_management.path(client_id))
+    FILES.delete("datos", commercial_proposals.path(client_id))
+    FILES.delete("datos", hosting_management.path(client_id))
     FILES.delete("datos", "marca/%s" % client_id)
     FILES.delete("datos", "pedidos/" + row["slug"])  # las fotos de sus pedidos también se borran
     return row["nombre"]
@@ -2083,6 +2224,7 @@ def update_landing_tracking(landing_id, data):
 
 def landing_dict(row, client, summary=False):
     url = "/l/%s/%s/" % (client["slug"], row["slug"])
+    detached = row.get("cliente_id") is None
     data = {
         "preview": row.get("portada") or "",
         "portada": row.get("portada") or "",
@@ -2100,10 +2242,13 @@ def landing_dict(row, client, summary=False):
         "actualizado": row["actualizado"],
         "url": url,
         "path": url.lstrip("/"),
-        "editor": editor_url(client, row),
+        "editor": "" if detached else editor_url(client, row),
+        "sin_asignar": detached,
         "disponible": bool(row.get("html")),
         "borrador_estado": row.get("borrador_estado") or "sin_borrador",
         "borrador_modulos": row.get("borrador_modulos") or 0,
+        "manual_html": bool(row.get("manual_html")),
+        "referencia_url": row.get("referencia_url") or "",
     }
     data["aviso_plan"] = "; ".join(plan_errors(client, row.get("items") or [], landing=row))
     plan = landing_plan(row, client)
@@ -2114,6 +2259,9 @@ def landing_dict(row, client, summary=False):
     data["secciones_contenido"] = len(content_sections(row.get("items") or []))
     data["secciones_incluidas"] = (plan.get("secciones") or 0) if plan else 0
     data["secciones_adicionales"] = max(0, data["secciones_contenido"] - data["secciones_incluidas"]) if plan else 0
+    if detached:
+        data.update(aviso_plan="", plan_id="", plan_nombre="", plan_individual=False,
+                    medicion={"incluida": False}, secciones_incluidas=0, secciones_adicionales=0)
     if summary:
         data["cantidad_modulos"] = len(row.get("items") or [])
     else:
@@ -2131,15 +2279,16 @@ def find_landing(db, landing_id):
 def list_landings(client_id=None):
     with store("clientes", "landings", save=False) as db:
         clients = {c["id"]: c for c in db["clientes"]}
-        rows = [l for l in db["landings"] if (not client_id or l["cliente_id"] == client_id) and l["cliente_id"] in clients]
+        rows = [l for l in db["landings"] if (not client_id or l["cliente_id"] == client_id)
+                and (l["cliente_id"] in clients or (l["cliente_id"] is None and l.get("ruta_cliente")))]
         rows.sort(key=lambda l: -l["actualizado"])
-        return [landing_dict(r, clients[r["cliente_id"]], summary=True) for r in rows]
+        return [landing_dict(r, landing_client(db, r), summary=True) for r in rows]
 
 
 def get_landing(landing_id):
     with store("clientes", "landings", save=False) as db:
         row = find_landing(db, landing_id)
-        return landing_dict(row, find_client(db, row["cliente_id"]))
+        return landing_dict(row, landing_client(db, row))
 
 
 def editor_url(client, landing=None):
@@ -2416,11 +2565,18 @@ def set_landing_example(landing_id, value, order=None):
     return landing_dict(row, client)
 
 
-def duplicate_landing(landing_id):
-    with store("clientes", "landings") as db:
+def duplicate_landing(landing_id, target_id=None):
+    """Conserva la copia histórica para el mismo cliente. Otra cuenta recibe un borrador privado."""
+    with store("clientes", "landings", save=False) as db:
         row = find_landing(db, landing_id)
-        client = find_client(db, row["cliente_id"])
-        taken = {l["slug"] for l in db["landings"] if l["cliente_id"] == row["cliente_id"]}
+        source_client = landing_client(db, row)
+        client = find_client(db, target_id if target_id is not None else row["cliente_id"])
+        detached = row.get("cliente_id") is None and row.get("ruta_cliente")
+        archived_draft = draft_workflow.read(sys.modules[__name__], landing_id) if detached else None
+        source_content = archived_draft.get("contenido", {}) if archived_draft else row
+        if not source_content.get("html"):
+            raise ApiError(400, "La landing original no tiene HTML disponible.")
+        taken = {l["slug"] for l in db["landings"] if l["cliente_id"] == client["id"]}
         n = 1
         while True:
             nombre = row["nombre"] + (" (copia)" if n == 1 else " (copia %d)" % n)
@@ -2428,9 +2584,30 @@ def duplicate_landing(landing_id):
             if slug not in taken:
                 break
             n += 1
-        html = re.sub(r"<title>.*?</title>", lambda m: "<title>" + escape(nombre) + "</title>", row["html"], count=1, flags=re.S)
+        html = re.sub(r"<title>.*?</title>", lambda m: "<title>" + escape(nombre) + "</title>", source_content["html"], count=1, flags=re.S)
+        manual_copy = bool(detached and (row.get("manual_html") or not source_content.get("items")))
+        if client["id"] != source_client["id"]:
+            # No se copian medición, aliases, historial ni estado de publicación del negocio anterior.
+            # El plan del destino prevalece; el de origen solo sirve como propuesta inicial del borrador.
+            content = {"cliente_id": client["id"], "nombre": nombre, "html": html,
+                       "items": source_content.get("items") or [], "estilo": source_content.get("estilo") or "",
+                       "ignorados": source_content.get("ignorados") or [], "descripcion": source_content.get("descripcion") or "",
+                       "animacion": source_content.get("animacion") or "",
+                       "plan_id": client.get("plan") or ""}
+        else:
+            content = None
+    if content is not None:
+        # La revisión humana permite adaptar marca, contactos e imágenes antes de publicar.
+        if manual_copy:
+            return manual_html.create(sys.modules[__name__], content)
+        return draft_workflow.save(sys.modules[__name__], content)
+    with store("clientes", "landings") as db:
+        row = find_landing(db, landing_id)
+        client = find_client(db, row["cliente_id"])
         stamp = now_ms()
         copy = json.loads(json.dumps(row))
+        for key in ("rutas_anteriores", "medicion", "ejemplo_orden", "borrador_estado", "borrador_modulos"):
+            copy.pop(key, None)
         copy.update(id=next_id(db["landings"]), nombre=nombre, slug=slug, html=html, ejemplo=False, creado=stamp, actualizado=stamp)
         db["landings"].append(copy)
     render_landing(copy, client)
@@ -2440,13 +2617,15 @@ def duplicate_landing(landing_id):
 def delete_landing(landing_id):
     with store("clientes", "landings") as db:
         row = find_landing(db, landing_id)
-        client = find_client(db, row["cliente_id"])
+        client = landing_client(db, row)
         db["landings"].remove(row)
     FILES.delete("modulos", "l/%s/%s" % (client["slug"], row["slug"]))
     for old in row.get("rutas_anteriores") or []:
         FILES.delete("modulos", "l/" + old)
     FILES.delete("datos", versions_path(row["id"]))
     FILES.delete("datos", draft_workflow.path(row["id"]))
+    if client["id"] is not None:
+        hosting_management.remove(sys.modules[__name__], client["id"], row)
     write_site_files()
     return row["nombre"]
 
@@ -2559,9 +2738,15 @@ def render_all():
         clients = {c["id"]: c for c in db["clientes"]}
         rows = list(db["landings"])
     expected = set()
-    live = {"%s/%s" % (clients[r["cliente_id"]]["slug"], r["slug"]) for r in rows if r["cliente_id"] in clients}
+    live = {"%s/%s" % (landing_client({"clientes": list(clients.values())}, r)["slug"], r["slug"])
+            for r in rows if r["cliente_id"] in clients or (r["cliente_id"] is None and r.get("ruta_cliente"))}
     for row in rows:
         client = clients.get(row["cliente_id"])
+        if row["cliente_id"] is None and row.get("ruta_cliente"):
+            # Nunca regenerar o limpiar páginas sin asignar: conservar los bytes y redirecciones existentes.
+            expected.add((row["ruta_cliente"], row["slug"]))
+            expected.update(tuple(old.split("/", 1)) for old in row.get("rutas_anteriores") or [])
+            continue
         if client:
             render_landing(row, client, live)
             expected.add((client["slug"], row["slug"]))
@@ -2593,6 +2778,9 @@ def public_examples(db, origin):
     out = []
     for row in sorted(db["landings"], key=lambda l: (l.get("ejemplo_orden", 9999), l["creado"], l["id"])):
         client = clients.get(row["cliente_id"])
+        if not client and row.get("ruta_cliente") and row.get("cliente_id") is None:
+            client = detached_owner(row)
+            client["nombre"] = row["nombre"]
         if not client or client_type(client) != "demo" or not row.get("ejemplo") or not row.get("html"):
             continue
         out.append({
@@ -2617,6 +2805,9 @@ def write_site_files():
         real = [(clients[l["cliente_id"]]["slug"], l["slug"], max(l.get("actualizado") or 0, clients[l["cliente_id"]].get("actualizado") or 0))
                 for l in db["landings"]
                 if l["cliente_id"] in clients and l.get("html") and client_type(clients[l["cliente_id"]]) == "real"]
+        real.extend((l["ruta_cliente"], l["slug"], l.get("actualizado") or 0)
+                    for l in db["landings"] if l.get("cliente_id") is None and l.get("ruta_cliente")
+                    and l.get("html") and l.get("tipo_cliente_archivado") == "real")
         examples = public_examples(db, origin)
     FILES.write("modulos", "sitemap.xml", sitemap_xml(origin, sorted(real)))
     FILES.write("modulos", "robots.txt",
@@ -3471,76 +3662,17 @@ def ia_settings():
 
 
 def ia_status():
-    cfg = ia_settings()
-    return {"configurada": bool(cfg["clave"]), "proveedor": cfg["proveedor"], "modelo": cfg["modelo"],
-            "nombre": IA_PROVIDERS[cfg["proveedor"]]["nombre"]}
+    return {"configurada": False, "bloqueada": True, "modo": "suscripciones", "presupuesto_adicional_usd": 0,
+            "motivo": "Usá ChatGPT/Codex, Claude o Cursor desde tu suscripción. Prepará el prompt en Briefs."}
 
 
 def save_ia_settings(data):
-    if ON_VERCEL:
-        raise ApiError(400, "Online, la clave de la IA se carga en Vercel (variable ANTHROPIC_API_KEY u OPENAI_API_KEY).")
-    provider = data.get("proveedor")
-    if provider not in IA_PROVIDERS:
-        raise ApiError(400, "Elegí Claude u OpenAI")
-    current = ia_settings()
-    key = str(data.get("clave") or "").strip() or (current["clave"] if current["proveedor"] == provider else "")
-    if not key:
-        raise ApiError(400, "Pegá la clave de la API")
-    model = str(data.get("modelo") or "").strip() or IA_PROVIDERS[provider]["modelo"]
-    os.makedirs(os.path.dirname(IA_CONFIG), exist_ok=True)
-    with open(IA_CONFIG, "w", encoding="utf-8") as fh:
-        json.dump({"proveedor": provider, "clave": key, "modelo": model}, fh)
-    os.chmod(IA_CONFIG, 0o600)
-    return ia_status()
+    raise ApiError(403, "Las claves de API están deshabilitadas por la política de gasto adicional cero.")
 
 
 def ia_call(system, prompt, images=None):
-    cfg = ia_settings()
-    if not cfg["clave"]:
-        raise ApiError(400, "Configurá la IA: tocá «Configurar IA» y pegá la clave")
-    if cfg["proveedor"] == "openai":
-        url = "https://api.openai.com/v1/chat/completions"
-        headers = {"Authorization": "Bearer " + cfg["clave"], "Content-Type": "application/json"}
-        content = prompt
-        if images:
-            content = [{"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % (m, d)}} for m, d in images]
-            content.append({"type": "text", "text": prompt})
-        body = {"model": cfg["modelo"], "response_format": {"type": "json_object"},
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]}
-    else:
-        url = "https://api.anthropic.com/v1/messages"
-        headers = {"x-api-key": cfg["clave"], "anthropic-version": "2023-06-01", "Content-Type": "application/json"}
-        content = prompt
-        if images:
-            content = [{"type": "image", "source": {"type": "base64", "media_type": m, "data": d}} for m, d in images]
-            content.append({"type": "text", "text": prompt})
-        body = {"model": cfg["modelo"], "max_tokens": 16000, "system": system,
-                "messages": [{"role": "user", "content": content}]}
-    req = Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
-    try:
-        with urlopen(req, timeout=180) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except HTTPError as err:
-        try:
-            detail = json.loads(err.read().decode("utf-8")).get("error", {})
-            detail = detail.get("message") if isinstance(detail, dict) else str(detail)
-        except ValueError:
-            detail = ""
-        if err.code in (401, 403):
-            raise ApiError(400, "La clave de la IA no es válida. Revisala en «Configurar IA».")
-        raise ApiError(502, "La IA respondió con un error (%d). %s" % (err.code, detail or ""))
-    except (URLError, TimeoutError) as err:
-        raise ApiError(502, "No se pudo conectar con la IA: %s" % err)
-    if cfg["proveedor"] == "openai":
-        text = data["choices"][0]["message"]["content"] or ""
-    else:
-        text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
-    start, end = text.find("{"), text.rfind("}")
-    try:
-        return json.loads(text[start:end + 1])
-    except ValueError:
-        raise ApiError(502, "La IA no devolvió una respuesta válida. Probá de nuevo.")
-
+    # Sin excepción ni lectura de claves: nunca conectar a una API facturable.
+    raise ApiError(403, "IA por API deshabilitada. Usá el prompt de Briefs en ChatGPT/Codex, Claude o Cursor con tu suscripción.")
 
 IA_SYSTEM = (
     "Sos redactor y estratega de landing pages para pymes de Argentina. Escribís en español rioplatense, "
@@ -4054,6 +4186,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_body(403, "Abrí el panel desde http://127.0.0.1".encode("utf-8"), "text/plain; charset=utf-8")
             return True
         path, query = self.route_path()
+        if path in (legal_requests.PUBLIC, legal_requests.PANEL):
+            legal_requests.dispatch(self, method, path, valid_session(self.cookie(COOKIE)), RECORD, counter_add, short_hash)
+            return True
         if path in studio_panel.ROUTES:
             studio_panel.dispatch(self, method, path, query, valid_session(self.cookie(COOKIE)))
             return True
@@ -4134,8 +4269,35 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ApiError(401, "Ingresá a tu portal.")
             self.send_body(200, portal_data_js(client).encode("utf-8"), "text/javascript; charset=utf-8")
             return None
+        if name == "fuente-vista" and method == "GET":
+            raw = manual_html.preview(sys.modules[__name__], ident)
+            self.extra_headers = tuple(self.extra_headers) + (
+                ("Content-Security-Policy", manual_html.PREVIEW_CSP),
+                ("Referrer-Policy", "no-referrer"),
+                ("X-Content-Type-Options", "nosniff"),
+                ("X-Robots-Tag", "noindex, nofollow"))
+            self.send_body(200, raw, "text/html; charset=utf-8")
+            return None
+        if name == "fuente-paquete" and method == "GET":
+            revision = (query.get("aprobada_revision") or [""])[0]
+            filename, raw = manual_html.release_package(sys.modules[__name__], ident, revision)
+            self.extra_headers = tuple(self.extra_headers) + (
+                ("Content-Disposition", 'attachment; filename="' + filename + '"'),
+                ("X-Content-Type-Options", "nosniff"))
+            self.send_body(200, raw, "application/zip")
+            return None
+        if name == "fuente-manual" and method == "GET":
+            approved = (query.get("aprobada_revision") or [None])[0]
+            if approved is not None:
+                filename, raw = manual_html.approved_download(sys.modules[__name__], ident, approved)
+            else:
+                filename, raw = catalog_demos.download(sys.modules[__name__], ident)
+            self.extra_headers = tuple(self.extra_headers) + (
+                ("Content-Disposition", 'attachment; filename="' + filename + '"'),
+                ("X-Content-Type-Options", "nosniff"))
+            self.send_body(200, raw, "application/octet-stream")
+            return None
         if name == "borrador-vista" and method == "GET":
-            import sys
             html = draft_workflow.preview(sys.modules[__name__], ident)
             self.extra_headers = tuple(self.extra_headers) + (("Content-Security-Policy", PANEL_CSP),
                                                                ("Cache-Control", "no-store"),
@@ -4256,6 +4418,16 @@ class Handler(SimpleHTTPRequestHandler):
                 return remove_change_request(ident, int_value((query.get("fecha") or ["0"])[0], None, "La fecha del pedido no es válida."))
         if name == "publicar" and method == "POST":
             return publish(self.read_json())
+        if name == "propuestas-comerciales":
+            if method == "GET":
+                return commercial_proposals.get(sys.modules[__name__], ident)
+            if method in ("POST", "PUT"):
+                return commercial_proposals.mutate(sys.modules[__name__], ident, self.read_json(), create=method == "POST")
+        if name == "alojamientos":
+            if method == "GET":
+                return hosting_management.get(sys.modules[__name__], ident)
+            if method == "PUT":
+                return hosting_management.save(sys.modules[__name__], ident, self.read_json())
         if name == "gestion-clientes" and method == "GET":
             return client_management.dashboard(sys.modules[__name__])
         if name == "gestion-cliente":
@@ -4265,6 +4437,14 @@ class Handler(SimpleHTTPRequestHandler):
                 return client_management.save_settings(sys.modules[__name__], ident, self.read_json())
         if name == "gestion-movimientos" and method == "POST":
             return client_management.movement(sys.modules[__name__], ident, self.read_json())
+        if name == "cliente-brief" and method == "POST":
+            body = self.read_json()
+            return client_from_brief(body.get("id"), confirmar=body.get("confirmar") is True)
+        if name == "reinicio-clientes":
+            if method == "GET":
+                return reset_clients()
+            if method == "POST":
+                return reset_clients(self.read_json())
         if name == "clientes":
             if method == "GET":
                 return list_clients()
@@ -4278,6 +4458,16 @@ class Handler(SimpleHTTPRequestHandler):
             if method == "DELETE":
                 delete_client(ident)
                 return {"ok": True}
+        if name == "manual-nuevo" and method == "POST":
+            return manual_html.create(sys.modules[__name__], self.read_json())
+        if name == "fuente-manual" and method == "PUT":
+            return manual_html.save(sys.modules[__name__], ident, self.read_json())
+        if name == "fuente-qa" and method == "GET":
+            return manual_html.qa(sys.modules[__name__], ident)
+        if name == "catalogo-demos" and method == "GET":
+            return catalog_demos.list_entries(ROOT)
+        if name in ("propuesta-usar", "demo-usar") and method == "POST":
+            return catalog_demos.assign(sys.modules[__name__], "propuesta" if name == "propuesta-usar" else "demo", self.read_json())
         if name == "borradores" and method == "POST":
             return draft_workflow.save(sys.modules[__name__], self.read_json())
         if name == "qa-borrador" and method == "GET":
@@ -4317,7 +4507,12 @@ class Handler(SimpleHTTPRequestHandler):
                 delete_landing(ident)
                 return {"ok": True}
         if name == "duplicate" and method == "POST":
-            return duplicate_landing(ident)
+            data = self.read_json() if int_value(self.headers.get("Content-Length"), 0) else {}
+            target_id = data.get("cliente_id")
+            if "cliente_id" in data:
+                if type(target_id) is not int or target_id <= 0:
+                    raise ApiError(400, "Elegí un cliente válido.")
+            return duplicate_landing(ident, target_id)
         if name == "versiones" and method == "GET":
             stamp = (query.get("fecha") or [None])[0]
             return list_versions(ident, int_value(stamp, None, "La fecha de la versión no es válida.") if stamp else None)

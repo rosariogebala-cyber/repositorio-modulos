@@ -5,6 +5,47 @@
 
   var DEFAULTS = {
     version: 1,
+    creatividad: {
+      "version": 1,
+      "modalidad": "revision_humana",
+      "reglas": [
+        {
+          "id": "hero-original",
+          "label": "Hero diseñado desde cero",
+          "detalle": "Concepto, composición y recursos visuales propios del negocio; no reutilizar un hero de otro cliente ni limitarse a cambiar colores o textos."
+        },
+        {
+          "id": "header-identidad",
+          "label": "Header y navegación personalizados",
+          "detalle": "Adaptar la composición, identidad, navegación y llamadas a la acción a cada marca; no usar un header genérico sin rediseñarlo."
+        },
+        {
+          "id": "movimiento-intencional",
+          "label": "Dinámica con intención",
+          "detalle": "Crear animaciones o interacciones vinculadas al concepto y al negocio; evitar que la única animación sea aparecer al hacer scroll."
+        },
+        {
+          "id": "mobile",
+          "label": "Diseño mobile desde el inicio",
+          "detalle": "Revisar tapa, navegación e interacciones a 390, 768 y 1280 px; asegurar usabilidad táctil y ausencia de desbordes."
+        },
+        {
+          "id": "movimiento-accesible",
+          "label": "Animación accesible y liviana",
+          "detalle": "Respetar prefers-reduced-motion, mantener el contenido usable sin animación, evitar bloqueo del scroll y optimizar recursos y rendimiento."
+        },
+        {
+          "id": "identidad-coherente",
+          "label": "Identidad visual coherente",
+          "detalle": "Usar la dirección de arte, tipografía, paleta y recursos aprobados del negocio; no copiar soluciones distintivas de otros clientes."
+        },
+        {
+          "id": "modulos-interiores",
+          "label": "Reutilizar código, no diseños",
+          "detalle": "Servicios, productos, galerías, testimonios, ubicación, contacto y footer pueden partir de módulos; adaptarlos a la experiencia y a la marca."
+        }
+      ]
+    },
     general: { bloquear: true },
     estructura: {
       obligatorios: ["navegacion", "hero-full-imagen", "footer"],
@@ -73,6 +114,7 @@
     var r = clone(DEFAULTS);
     if (!saved || typeof saved !== "object") return r;
     Object.assign(r.general, saved.general || {});
+    if (saved.creatividad && Array.isArray(saved.creatividad.reglas) && saved.creatividad.reglas.length) r.creatividad = clone(saved.creatividad);
     ["textos", "imagenes"].forEach(function (k) {
       var s = saved[k] || {};
       Object.keys(s).forEach(function (key) { if (key !== "roles") r[k][key] = s[key]; });
@@ -542,6 +584,10 @@
     var L = [];
     var name = function (id) { return groupNames[id] || id; };
     L.push("Reglas de calidad para landings Lanzate");
+    L.push("");
+    L.push("DIRECCIÓN CREATIVA (revisión humana obligatoria antes de aprobar)");
+    L.push("Una web con identidad propia. Reutilizamos código, no diseños.");
+    (rules.creatividad || DEFAULTS.creatividad).reglas.forEach(function (rule) { L.push("- " + rule.label + ": " + rule.detalle); });
     L.push("");
     L.push("ESTRUCTURA");
     if (rules.estructura.obligatorios.length) L.push("- Secciones obligatorias: " + rules.estructura.obligatorios.map(name).join(", ") + ".");
