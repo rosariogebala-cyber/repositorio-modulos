@@ -123,15 +123,9 @@ Creá una experiencia sofisticada y fluida. Evaluá entradas progresivas, revela
 ## 10. Conversión y UX comercial
 Mostrá la propuesta de valor y el CTA principal desde el primer pantallazo. Priorizá beneficios antes que especificaciones técnicas. Usá mensajes claros y concretos, señales de confianza verificables y un recorrido intuitivo hacia la compra, reserva o consulta. Reducí la fricción en formularios y verificá la conversión en mobile.
 
-## 11. Estructura de archivos y entrega
-Entregá el proyecto organizado con estos archivos, respetando la estructura del repositorio existente si ya tiene equivalentes:
-- index.html
-- assets/css/styles.css
-- assets/js/main.js
-- assets/images/
-- README.md
-
-Separá estructura, presentación y comportamiento. Usá nombres de clases claros y consistentes. Documentá cómo ejecutar y editar la demo, las dependencias y las pruebas. Entregá la dirección visual, la arquitectura de información, el contenido propuesto y la demo editable. Cerrá con un informe de hallazgos y una lista de pruebas con evidencia, correcciones y pendientes. Si faltan herramientas o acceso, indicá exactamente qué no pudiste verificar.`;
+## 11. Entrega privada para importar al panel
+Generá un único archivo index.html completo y editable, con CSS y JavaScript inline, desde <!doctype html> hasta </html>. Máximo 2 MB. Debe funcionar sin compilación ni recursos externos: usá CSS y JS vanilla y recursos visuales propios embebidos si están disponibles. No inventes fotos del negocio, precios, horarios, testimonios, direcciones ni contactos. Si faltan, indicá qué información debe validarse. No hagas fetch, analytics, envíos reales, almacenamiento, iframes, redirecciones externas ni llamadas a APIs. No uses créditos extra, conectores pagos ni servicios de generación por API. Si necesitás exceder el consumo incluido, detenete y pedí autorización.
+No modifiques ni publiques ninguna web existente de Lánzate. Entregá el HTML por separado para poder descargarlo o copiarlo e importarlo en el brief. Añadí fuera del HTML una lista breve de hallazgos, pruebas realizadas y pendientes. No declares pruebas que no ejecutaste.`;
 }
 
 // Puntos de partida, nunca una selección de módulos ni respuestas del cliente.
@@ -176,9 +170,9 @@ function interactionDirection(p){
 
 function handoff(r){
   const p=r.payload;
-  const values=creativeFields.map(([label,k])=>{
+  const values=creativeFields.filter(([,k])=>!["notes","budget","timeline","reference"].includes(k)).map(([label,k])=>{
     const raw=Array.isArray(p[k])?p[k].join(", "):p[k];
-    const value=String(raw||"A definir").replace(/[\r\n\u2028\u2029]+/g," ").trim();
+    const value=String(raw||"A definir").replace(/[\r\n\u2028\u2029]+/g," ").replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?<!\w)\+?\d[\d .()-]{7,}\d|https?:\/\/\S+|www\.\S+/gi,"[omitido]").trim().slice(0,1200);
     return label+": "+value;
   });
   return [
@@ -222,10 +216,45 @@ async function pickLandingForBrief(r){
     window.alert(err.message==="empty"?"Todavía no hay landings para usar.":err.message==="pick"?"Elegí un número de la lista.":"No se pudo usar esa landing. Reintentá.");
   }
 }
-function downloadBrief(r){
-  const file=new Blob([handoff(r)],{type:"text/plain;charset=utf-8"});const link=document.createElement("a");
+function downloadBrief(r,prompt=handoff(r)){
+  const file=new Blob([prompt],{type:"text/plain;charset=utf-8"});const link=document.createElement("a");
   link.href=URL.createObjectURL(file);link.download="brief-"+(r.payload.business||"negocio").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,70)+".txt";
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+function importDemo(r){
+  const box=el("div","crm-plan");
+  box.append(el("h3","","Importar demo HTML"),el("p","","Guardá el resultado como borrador privado asociado al brief. No se envía ni se publica. Si todavía no hay una ficha, se crea como prospecto."));
+  const form=el("form","crm-form"),name=el("input","");name.required=true;name.maxLength=100;name.value=("Demo · "+(r.payload.business||"Negocio")).slice(0,100);
+  const file=el("input","");file.type="file";file.accept=".html,.htm,text/html";
+  const paste=el("textarea","");paste.rows=5;paste.placeholder="<!doctype html>…";
+  for(const [label,control] of [["Nombre de la demo",name],["Archivo HTML (máx. 2 MB)",file],["O pegá el HTML completo",paste]]){const l=el("label","",label);l.append(control);form.append(l);}
+  const status=el("p","");status.setAttribute("role","status");
+  const save=el("button","btn btn-lime","Guardar borrador privado");save.type="submit";
+  const controls=el("div","brief-export-actions");controls.append(save);
+  const link=el("a","btn btn-ghost","Ver landings del prospecto");link.hidden=!r.cliente_id;
+  if(r.cliente_id)link.href="landings.html?cliente="+encodeURIComponent(r.cliente_id);
+  controls.append(link);form.append(controls,status);box.append(form);
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();if(save.disabled)return;save.disabled=true;
+    try{
+      if(file.files.length&&paste.value.trim())throw Error("Elegí un archivo o pegá el HTML, no ambos.");
+      const uploaded=file.files[0];
+      if(uploaded&&uploaded.size>2000000)throw Error("El archivo debe pesar como máximo 2 MB.");
+      const html=uploaded?await uploaded.text():paste.value.trim();
+      if(!/^\s*<!doctype html>/i.test(html)||!/<html(?:\s|>)/i.test(html)||!/<body(?:\s|>)/i.test(html)||!/<\/html>\s*$/i.test(html)||new TextEncoder().encode(html).length>2000000||html.includes("\0"))throw Error("Necesitás un HTML completo y válido de hasta 2 MB.");
+      if(!name.value.trim())throw Error("Ingresá el nombre de la demo.");
+      status.textContent="Guardando borrador privado…";
+      const client=await linkClient(r,r.status==="cliente");
+      link.hidden=false;link.href="landings.html?cliente="+encodeURIComponent(client.id);
+      const response=await fetch("/api/landings/manual",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cliente_id:client.id,nombre:name.value.trim(),html})});
+      const saved=await response.json();
+      if(!response.ok)throw Error(saved.error||"No se pudo guardar el HTML.");
+      if(!saved.id||saved.publicada)throw Error("No se pudo confirmar el borrador privado. Revisá Landings antes de reintentar.");
+      status.textContent="Borrador privado guardado.";
+      location.href="landings.html?cliente="+encodeURIComponent(client.id)+"&abrir="+encodeURIComponent(saved.id);
+    }catch(err){status.textContent=err.message;save.disabled=false;}
+  });
+  return box;
 }
 function renderDetail(){
   const d=$("#detail");d.replaceChildren();const r=rows.find(x=>x.id===selected);
@@ -235,22 +264,27 @@ function renderDetail(){
   const data=el("dl","crm-data");pair(data,"Contacto",p.contact);pair(data,"Nombre",p.name||"A definir");
   for(const [label,k] of creativeFields){if(k==="business"||k==="sector")continue;const v=p[k];pair(data,label,Array.isArray(v)?(v.length?v:"A definir"):(v||"A definir"),true);}
   pair(data,"Consentimiento",date(r.consent_at)+" · "+r.consent_version,true);
-  const suggestion=el("div","crm-plan");suggestion.append(el("h3","","Preparar la demo con IA"),el("p","","El prompt pide una interacción propia del negocio e incluye cinco referencias de Lánzate, las respuestas del cliente, los requisitos técnicos y la auditoría. Para revisar código existente, dale acceso al repositorio a la IA que elijas."));
+  const suggestion=el("div","crm-plan");
+  suggestion.append(el("h3","","Demo personalizada"),el("p","","Prepará las instrucciones creativas, ejecutalas en Cursor o Claude con tu suscripción y traé el HTML de vuelta. Lánzate no llama a ninguna API de IA ni genera cargos desde este panel."));
   const out=el("p","");out.setAttribute("role","status");
-  const prompt=handoff(r);
-  const text=el("textarea","");text.id="prompt-preview";text.readOnly=true;text.value=prompt;text.hidden=true;
-  text.setAttribute("aria-label","Prompt completo para IA");
-  const view=btn("Ver prompt","btn btn-ghost",()=>togglePreview(text.hidden));
-  view.setAttribute("aria-controls",text.id);view.setAttribute("aria-expanded","false");
-  function togglePreview(visible){
-    text.hidden=!visible;view.textContent=visible?"Ocultar prompt":"Ver prompt";view.setAttribute("aria-expanded",String(visible));
-  }
-  const copy=btn("Copiar brief para IA","btn btn-lime",async()=>{
-    try{await navigator.clipboard.writeText(prompt);out.textContent="Brief copiado. Pegalo en tu herramienta de IA.";}
-    catch{togglePreview(true);text.focus();text.select();out.textContent="Copiá el texto seleccionado con ⌘C o Ctrl+C.";}
+  const text=el("textarea","");text.id="prompt-preview";text.value=handoff(r);text.hidden=true;text.rows=12;
+  text.setAttribute("aria-label","Prompt editable para Cursor o Claude");
+  const prepare=btn("Preparar demo personalizada","btn btn-lime",()=>{
+    text.hidden=!text.hidden;prepare.setAttribute("aria-expanded",String(!text.hidden));
+    prepare.textContent=text.hidden?"Preparar demo personalizada":"Ocultar prompt";
+    if(!text.hidden){text.focus();out.textContent="Revisá el brief y quitá cualquier dato privado antes de compartirlo.";}
   });
-  const download=btn("Descargar brief (.txt)","btn btn-ghost",()=>downloadBrief(r));
-  const exportActions=el("div","brief-export-actions");exportActions.append(copy,download,view);suggestion.append(exportActions,text,el("p","","Se excluyen los campos de nombre personal, contacto, notas internas e historial. Revisá los textos libres antes de compartirlos."),out);d.append(suggestion,data);
+  prepare.setAttribute("aria-controls",text.id);prepare.setAttribute("aria-expanded","false");
+  const copy=btn("Copiar prompt","btn btn-ghost",async()=>{
+    try{await navigator.clipboard.writeText(text.value);out.textContent="Prompt copiado. Pegalo en Cursor o Claude y pedí el archivo index.html.";}
+    catch{text.hidden=false;prepare.textContent="Ocultar prompt";prepare.setAttribute("aria-expanded","true");text.focus();text.select();out.textContent="Copiá el texto seleccionado.";}
+  });
+  const download=btn("Descargar prompt (.txt)","btn btn-ghost",()=>downloadBrief(r,text.value));
+  const exportActions=el("div","brief-export-actions");exportActions.append(prepare,copy,download);
+  suggestion.append(exportActions,text,el("p","","Los campos de contacto, notas, presupuesto y comentarios no se exportan. Revisá los textos libres. El consumo de Cursor o Claude depende de tu plan; no habilites cargos adicionales."),out);
+  d.append(suggestion);
+  if(r.status!=="archivado")d.append(importDemo(r));
+  d.append(data);
   d.append(el("h2","","Seguimiento comercial"));
   const form=el("form","crm-form"),status=el("select","");populateSelect(status);status.value=r.status;
   const notes=el("textarea","");notes.maxLength=3000;notes.placeholder="Notas de la reunión, dudas, próximos pasos…";notes.value=r.internal_notes||"";
