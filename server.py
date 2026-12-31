@@ -3662,76 +3662,17 @@ def ia_settings():
 
 
 def ia_status():
-    cfg = ia_settings()
-    return {"configurada": bool(cfg["clave"]), "proveedor": cfg["proveedor"], "modelo": cfg["modelo"],
-            "nombre": IA_PROVIDERS[cfg["proveedor"]]["nombre"]}
+    return {"configurada": False, "bloqueada": True, "modo": "suscripciones", "presupuesto_adicional_usd": 0,
+            "motivo": "Usá ChatGPT/Codex, Claude o Cursor desde tu suscripción. Prepará el prompt en Briefs."}
 
 
 def save_ia_settings(data):
-    if ON_VERCEL:
-        raise ApiError(400, "Online, la clave de la IA se carga en Vercel (variable ANTHROPIC_API_KEY u OPENAI_API_KEY).")
-    provider = data.get("proveedor")
-    if provider not in IA_PROVIDERS:
-        raise ApiError(400, "Elegí Claude u OpenAI")
-    current = ia_settings()
-    key = str(data.get("clave") or "").strip() or (current["clave"] if current["proveedor"] == provider else "")
-    if not key:
-        raise ApiError(400, "Pegá la clave de la API")
-    model = str(data.get("modelo") or "").strip() or IA_PROVIDERS[provider]["modelo"]
-    os.makedirs(os.path.dirname(IA_CONFIG), exist_ok=True)
-    with open(IA_CONFIG, "w", encoding="utf-8") as fh:
-        json.dump({"proveedor": provider, "clave": key, "modelo": model}, fh)
-    os.chmod(IA_CONFIG, 0o600)
-    return ia_status()
+    raise ApiError(403, "Las claves de API están deshabilitadas por la política de gasto adicional cero.")
 
 
 def ia_call(system, prompt, images=None):
-    cfg = ia_settings()
-    if not cfg["clave"]:
-        raise ApiError(400, "Configurá la IA: tocá «Configurar IA» y pegá la clave")
-    if cfg["proveedor"] == "openai":
-        url = "https://api.openai.com/v1/chat/completions"
-        headers = {"Authorization": "Bearer " + cfg["clave"], "Content-Type": "application/json"}
-        content = prompt
-        if images:
-            content = [{"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % (m, d)}} for m, d in images]
-            content.append({"type": "text", "text": prompt})
-        body = {"model": cfg["modelo"], "response_format": {"type": "json_object"},
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]}
-    else:
-        url = "https://api.anthropic.com/v1/messages"
-        headers = {"x-api-key": cfg["clave"], "anthropic-version": "2023-06-01", "Content-Type": "application/json"}
-        content = prompt
-        if images:
-            content = [{"type": "image", "source": {"type": "base64", "media_type": m, "data": d}} for m, d in images]
-            content.append({"type": "text", "text": prompt})
-        body = {"model": cfg["modelo"], "max_tokens": 16000, "system": system,
-                "messages": [{"role": "user", "content": content}]}
-    req = Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
-    try:
-        with urlopen(req, timeout=180) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except HTTPError as err:
-        try:
-            detail = json.loads(err.read().decode("utf-8")).get("error", {})
-            detail = detail.get("message") if isinstance(detail, dict) else str(detail)
-        except ValueError:
-            detail = ""
-        if err.code in (401, 403):
-            raise ApiError(400, "La clave de la IA no es válida. Revisala en «Configurar IA».")
-        raise ApiError(502, "La IA respondió con un error (%d). %s" % (err.code, detail or ""))
-    except (URLError, TimeoutError) as err:
-        raise ApiError(502, "No se pudo conectar con la IA: %s" % err)
-    if cfg["proveedor"] == "openai":
-        text = data["choices"][0]["message"]["content"] or ""
-    else:
-        text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
-    start, end = text.find("{"), text.rfind("}")
-    try:
-        return json.loads(text[start:end + 1])
-    except ValueError:
-        raise ApiError(502, "La IA no devolvió una respuesta válida. Probá de nuevo.")
-
+    # Sin excepción ni lectura de claves: nunca conectar a una API facturable.
+    raise ApiError(403, "IA por API deshabilitada. Usá el prompt de Briefs en ChatGPT/Codex, Claude o Cursor con tu suscripción.")
 
 IA_SYSTEM = (
     "Sos redactor y estratega de landing pages para pymes de Argentina. Escribís en español rioplatense, "

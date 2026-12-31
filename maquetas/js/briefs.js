@@ -265,10 +265,10 @@ function renderDetail(){
   for(const [label,k] of creativeFields){if(k==="business"||k==="sector")continue;const v=p[k];pair(data,label,Array.isArray(v)?(v.length?v:"A definir"):(v||"A definir"),true);}
   pair(data,"Consentimiento",date(r.consent_at)+" · "+r.consent_version,true);
   const suggestion=el("div","crm-plan");
-  suggestion.append(el("h3","","Demo personalizada"),el("p","","Prepará las instrucciones creativas, ejecutalas en Cursor o Claude con tu suscripción y traé el HTML de vuelta. Lánzate no llama a ninguna API de IA ni genera cargos desde este panel."));
+  suggestion.append(el("h3","","Demo personalizada"),el("p","","Prepará las instrucciones creativas, ejecutalas en ChatGPT/Codex, Claude o Cursor con tu suscripción y traé el HTML de vuelta. Lánzate no llama a ninguna API de IA ni genera cargos desde este panel."));
   const out=el("p","");out.setAttribute("role","status");
   const text=el("textarea","");text.id="prompt-preview";text.value=handoff(r);text.hidden=true;text.rows=12;
-  text.setAttribute("aria-label","Prompt editable para Cursor o Claude");
+  text.setAttribute("aria-label","Prompt editable para ChatGPT/Codex, Claude o Cursor");
   const prepare=btn("Preparar demo personalizada","btn btn-lime",()=>{
     text.hidden=!text.hidden;prepare.setAttribute("aria-expanded",String(!text.hidden));
     prepare.textContent=text.hidden?"Preparar demo personalizada":"Ocultar prompt";
@@ -276,12 +276,12 @@ function renderDetail(){
   });
   prepare.setAttribute("aria-controls",text.id);prepare.setAttribute("aria-expanded","false");
   const copy=btn("Copiar prompt","btn btn-ghost",async()=>{
-    try{await navigator.clipboard.writeText(text.value);out.textContent="Prompt copiado. Pegalo en Cursor o Claude y pedí el archivo index.html.";}
+    try{await navigator.clipboard.writeText(text.value);out.textContent="Prompt copiado. Pegalo en ChatGPT/Codex, Claude o Cursor y pedí el archivo index.html.";}
     catch{text.hidden=false;prepare.textContent="Ocultar prompt";prepare.setAttribute("aria-expanded","true");text.focus();text.select();out.textContent="Copiá el texto seleccionado.";}
   });
   const download=btn("Descargar prompt (.txt)","btn btn-ghost",()=>downloadBrief(r,text.value));
   const exportActions=el("div","brief-export-actions");exportActions.append(prepare,copy,download);
-  suggestion.append(exportActions,text,el("p","","Los campos de contacto, notas, presupuesto y comentarios no se exportan. Revisá los textos libres. El consumo de Cursor o Claude depende de tu plan; no habilites cargos adicionales."),out);
+  suggestion.append(exportActions,text,el("p","","Los campos de contacto, notas, presupuesto y comentarios no se exportan. Revisá los textos libres. Usá únicamente el cupo incluido de tu suscripción. Si se agota, esperá que se renueve: no habilites cargos adicionales ni claves de API."),out);
   d.append(suggestion);
   if(r.status!=="archivado")d.append(importDemo(r));
   d.append(data);

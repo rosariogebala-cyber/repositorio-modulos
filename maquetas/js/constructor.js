@@ -3388,7 +3388,7 @@
   var aiUndo = null;
 
   function loadAi() {
-    api("GET", "/api/ia").then(function (data) { ai = data; renderAi(); }, function () { ai = null; renderAi(); });
+    api("GET", "/api/ia").then(function (data) { ai = data && !data.bloqueada ? data : null; renderAi(); }, function () { ai = null; renderAi(); });
   }
 
   function renderAi() {
