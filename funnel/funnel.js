@@ -5,7 +5,19 @@
   const state = { sector:"", other:"", offering:[], audience:[], differentiator:[], market:"", goal:"", sections:[], functions:[], style:"", tone:[], motion:"", colors:"", font:"", inspiration:"", avoid:[], materials:[], business:"", name:"", reference:"", timeline:"", budget:"", notes:"", contact:"", consent:false, website_check:"" };
   let requestId="", requestSignature="";
   const localPreview=!["lanzate.com.ar","www.lanzate.com.ar"].includes(location.hostname);
-  let step = 0;
+  let step = 0, quick = false;
+  const quickPalettes = {calida:"Neutros y cálidos",natural:"Fresca y natural",creativa:"Vibrante y creativa",elegante:"Sobria y elegante"};
+  function startQuick(prefill={}) {
+    quick=true;
+    state.business=String(prefill.business||state.business||"").slice(0,120);
+    state.sector=sectors.some(x=>x[1]===prefill.sector)?prefill.sector:(state.sector||"");
+    state.reference=String(prefill.reference||state.reference||"").slice(0,200);
+    state.colors=quickPalettes[prefill.palette]||state.colors;
+    state.goal=state.goal||"Recibir más consultas";
+    state.style=state.style||"A definir con Lanzate";
+    state.sections=state.sections.length?state.sections:["Servicios","Contacto por WhatsApp"];
+    go(8);
+  }
   const sectors = [["🍴","Gastronomía"],["🧴","Estética y belleza"],["🩺","Salud y bienestar"],["🛍️","Comercio y productos"],["💼","Servicios profesionales"],["🏠","Inmobiliaria y construcción"],["📚","Educación"],["🏃","Deportes y fitness"],["✈️","Turismo"],["🎉","Eventos y entretenimiento"],["🛠️","Oficios y servicios técnicos"],["🎨","Arte, diseño y cultura"],["✨","Otro rubro / a definir"]];
   const goals = [["💬","Recibir más consultas"],["👥","Conseguir nuevos clientes"],["🛒","Vender productos"],["📅","Recibir reservas o turnos"],["⭐","Generar confianza y profesionalizar mi marca"],["🖼️","Mostrar mis trabajos"],["📣","Dar a conocer mi negocio"],["📩","Captar contactos o inscripciones"]];
   const common = ["Servicios","Sobre el negocio","Testimonios","Ubicación y horarios","Contacto por WhatsApp"];
@@ -263,10 +275,10 @@
   function brief() {return "¡Hola, Lanzate! 🚀 Completé el brief para mi demo web.\n\n"+summaryPairs().map(([k,v])=>k+": "+v).join("\n")+"\n\n¿Podemos preparar una propuesta?";}
   function render(focus=false) {
     screen.replaceChildren();screen.classList.remove("screen");void screen.offsetWidth;screen.classList.add("screen");
-    const percent=step===0?0:Math.round(step/9*100);
+    const percent=step===0?0:quick?(step===9?100:50):Math.round(step/9*100);
     $("#progress").hidden=step===0;
     $("#step-label").textContent=stageLabels[step];
-    $("#step-count").textContent=step===9?"¡Completado!":step+" de 8";
+    $("#step-count").textContent=quick?(step===9?"Revisión · 2 de 2":"Datos · 1 de 2"):step===9?"¡Completado!":step+" de 8";
     $("#progress-fill").style.width=percent+"%";
     $(".progress-track").setAttribute("aria-valuenow",percent);
     $("#mission-fill").style.width=percent+"%";
@@ -276,7 +288,7 @@
       const h=heading("Tu próxima web empieza acá.","Diseñamos una web original para tu marca, con un hero propio. Tocá las tarjetas que mejor te representan y prepararemos una propuesta personalizada, sin elegir planes.",true);
       h.replaceChildren(document.createTextNode("Tu próxima web "),make("em","","empieza acá."));
       const pills=make("div","intro-pills");["Diseño original","Una propuesta a medida","Sin compromiso"].forEach(p=>pills.append(make("span","",p)));screen.append(pills);
-      screen.append(button("¡Empecemos! →","btn btn-lime btn-lg",()=>go(1)));
+      screen.append(button("Solicitud rápida · 1 min →","btn btn-lime btn-lg",()=>startQuick()),button("Completar el brief visual · 3–4 min","btn btn-primary btn-lg",()=>{quick=false;go(1)}));
     } else if(step===1){
       heading("¿A qué te dedicás?","Elegí el rubro que mejor representa a tu negocio.");
       grid(sectors,"sector");
@@ -318,10 +330,16 @@
       heading("¿Qué tenés preparado?","No hace falta tener todo para empezar. Seleccioná lo que ya tenés.");
       grid(materials,"materials",true);actions(()=>go(8));
     } else if(step===8){
-      heading("¡Ya casi estamos!","Solo necesitamos el nombre de tu negocio y un medio de contacto.");
+      heading(quick?"Solicitá tu demo gratis.":"¡Ya casi estamos!",quick?"Contanos lo básico para preparar una propuesta a medida.":"Solo necesitamos el nombre de tu negocio y un medio de contacto.");
       const form=make("form","fields");
       const business=field(form,"Nombre del negocio *","business","Ej. Alma Estética",true,false,120);
       business.addEventListener("input",()=>business.setCustomValidity(""));
+      if(quick){
+        choiceField(form,"Rubro *","sector",sectors.map(x=>x[1]));
+        const sector=form.querySelector('select[name="sector"]');sector.required=true;
+        field(form,"Instagram o web (opcional)","reference","@tunegocio",false,false,200);
+        choiceField(form,"Tu objetivo (opcional)","goal",goals.map(x=>x[1]));
+      }
       const contact=field(form,"WhatsApp o email *","contact","Ej. +54 9 11 1234 5678",true);
       contact.autocomplete="off";contact.addEventListener("input",()=>contact.setCustomValidity(""));
       const extras=make("details","classic-styles");const extraSummary=make("summary","classic-summary");extraSummary.append(make("span","","Plazo y presupuesto (opcional)"),make("span","classic-chevron","⌄"));extras.append(extraSummary);
@@ -333,7 +351,7 @@
       const consentLabel=make("label","consent-row");const consent=make("input");consent.type="checkbox";consent.required=true;consent.checked=state.consent;consent.addEventListener("change",()=>state.consent=consent.checked);
       consentLabel.append(consent,make("span","","Acepto que Lanzate guarde estos datos y me contacte para preparar mi propuesta. No se solicitan datos sensibles."));form.append(consentLabel);
       if(localPreview)form.append(make("p","preview-warning","Vista de prueba. Usá datos ficticios; no se guardarán ni enviarán a un servidor."));
-      const bar=make("div","actions");bar.append(button("← Volver","back",()=>go(7)));
+      const bar=make("div","actions");bar.append(button("← Volver","back",()=>{if(quick){quick=false;go(0)}else go(7)}));
       const submit=make("button","btn btn-primary btn-lg","Ver mi brief →");submit.type="submit";bar.append(submit);form.append(bar);
       form.addEventListener("submit",e=>{e.preventDefault();if(!state.business.trim()){business.setCustomValidity("Ingresá el nombre de tu negocio.");business.reportValidity();return}if(!validContact(state.contact)){contact.setCustomValidity("Ingresá un WhatsApp o un email válido.");contact.reportValidity();return}go(9)});
       screen.append(form);
@@ -345,10 +363,14 @@
       const saveActions=make("div","actions");saveActions.append(save);screen.append(saveActions,saveStatus);
       screen.append(make("p","privacy",localPreview?"La prueba local no guarda datos ni envía mensajes.":"Primero guardamos tu brief de forma privada. Después podés avisar a Lanzate por WhatsApp con un mensaje listo."));
       const status=make("p","notice");status.setAttribute("role","status");
-      const links=make("div","actions");links.append(button("← Revisar respuestas","back",()=>go(1)),button("Copiar brief","text-action",async()=>{try{await navigator.clipboard.writeText(brief());status.textContent="Brief copiado."}catch{status.textContent="No se pudo copiar. Podés seleccionar el resumen."}}));screen.append(links,status);
+      const links=make("div","actions");links.append(button("← Revisar respuestas","back",()=>go(quick?8:1)),button("Copiar brief","text-action",async()=>{try{await navigator.clipboard.writeText(brief());status.textContent="Brief copiado."}catch{status.textContent="No se pudo copiar. Podés seleccionar el resumen."}}));screen.append(links,status);
     }
     if(focus){screen.querySelector("h1")?.focus({preventScroll:true});if(window.matchMedia("(max-width:850px)").matches) $(".question-shell").scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});}
   }
-  render();
+  if(new URLSearchParams(location.search).get("rapido")==="1"){
+    let prefill={};
+    try{prefill=JSON.parse(sessionStorage.getItem("lanzate-quick-brief")||"{}")||{};sessionStorage.removeItem("lanzate-quick-brief")}catch{}
+    startQuick(prefill);
+  }else render();
 })();
 

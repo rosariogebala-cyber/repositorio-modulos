@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Diseño de landing pages para negocios en Argentina | Lanzate</title>
-  <meta name="description" content="Diseñamos y programamos la landing de tu negocio: adaptada a celular, con WhatsApp integrado y publicada en tu hosting. Una web original, con tu identidad y una propuesta personalizada. Pedí tu boceto.">
+  <meta name="description" content="Diseñamos y programamos la landing de tu negocio: adaptada a celular, con WhatsApp integrado y publicada en tu hosting. Una web original, con tu identidad y una propuesta personalizada. Pedí tu demo.">
   <link rel="canonical" href="https://rosariogebala-cyber.github.io/lanzate/">
   <meta name="theme-color" content="#5a3df2">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="es_AR">
   <meta property="og:site_name" content="Lanzate">
   <meta property="og:title" content="Lanzate · Tu negocio online, rápido y sin vueltas">
-  <meta property="og:description" content="Diseñamos y programamos la landing de tu negocio: adaptada a celular, con WhatsApp integrado y publicada en tu hosting. Una web original, con tu identidad y una propuesta personalizada. Pedí tu boceto.">
+  <meta property="og:description" content="Diseñamos y programamos la landing de tu negocio: adaptada a celular, con WhatsApp integrado y publicada en tu hosting. Una web original, con tu identidad y una propuesta personalizada. Pedí tu demo.">
   <meta property="og:url" content="https://rosariogebala-cyber.github.io/lanzate/">
   <meta property="og:image" content="https://rosariogebala-cyber.github.io/lanzate/img/og-lanzate.jpg">
   <meta property="og:image:width" content="1200">
@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="css/main.css?v=20261216landing">
   <link rel="stylesheet" href="css/hero.css?v=20261120cls">
   <link rel="stylesheet" href="css/legal.css?v=20261120precios">
+  <link rel="stylesheet" href="css/negocios-demo.css?v=20270101">
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -42,7 +43,7 @@
         <a href="#proyectos">Proyectos</a>
         <a href="#preguntas">Preguntas</a>
         <span class="nav-actions">
-          <a class="btn btn-primary btn-sm nav-cta" href="/funnel/" >Pedir boceto gratis</a>
+          <a class="btn btn-primary btn-sm nav-cta" href="#demo" >Pedir demo gratis</a>
           <a class="nav-wa" href="https://wa.me/5491166035111?text=Hola%2C%20quiero%20consultar%20por%20Lanzate" data-wa-link aria-label="Escribinos por WhatsApp" title="Escribinos por WhatsApp"><i class="bi bi-whatsapp"></i></a>
         </span>
       </nav>
@@ -92,7 +93,7 @@
               <div class="hm-pl">Estética</div>
               <div class="hm-pl" data-at="0.182">Barbería <em>Elegido</em></div>
               <div class="hm-pl">Inmobiliaria</div>
-              <div class="hm-mp" data-at="0.236">Pedir boceto gratis</div>
+              <div class="hm-mp" data-at="0.236">Pedir demo gratis</div>
               <div class="hm-ok" data-at="0.273"><i class="bi bi-check-lg"></i>Pedido enviado<small>Barbería</small></div>
             </div>
 
@@ -126,11 +127,11 @@
 
         <div class="hm-final" data-at="0.927">
           <p>Tu negocio, en órbita.</p>
-          <a class="btn btn-lime btn-lg" href="/funnel/" >Pedí tu boceto gratis <i class="bi bi-arrow-right"></i></a>
+          <a class="btn btn-lime btn-lg" href="#demo" >Pedí tu demo gratis <i class="bi bi-arrow-right"></i></a>
         </div>
 
         <ol class="hm-steps">
-          <li data-range="0.073,0.4">Nos escribís y pedís tu boceto gratis</li>
+          <li data-range="0.073,0.4">Nos escribís y pedís tu demo gratis</li>
           <li data-range="0.4,0.6">Nos contás de tu negocio</li>
           <li data-range="0.6,0.8">Diseñamos tu landing con esos datos</li>
           <li data-range="0.8,1.01"><b>¡Despegue!</b>Tu negocio, online y recibiendo consultas</li>
@@ -138,7 +139,7 @@
 
         <div class="hm-hint">
           <div class="hm-ctas">
-            <a class="btn btn-lime btn-lg" href="/funnel/" >Pedí tu boceto gratis</a>
+            <a class="btn btn-lime btn-lg" href="#demo" >Pedí tu demo gratis</a>
             <a class="btn btn-outline-light btn-lg" href="#proyectos">Ver ejemplos</a>
           </div>
           <small>Scrolleá y despegamos <i class="bi bi-arrow-down"></i></small>
@@ -165,6 +166,51 @@
       </div>
     </section>
 
+    <section class="section lz-demo-section" id="demo" aria-labelledby="demo-heading">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Probá tu idea</p>
+          <h2 id="demo-heading">Tu identidad, en una web.</h2>
+          <p>Elegí un rubro, escribí el nombre de tu negocio y explorá una primera idea. El diseño definitivo será único para tu marca.</p>
+        </div>
+        <div class="lz-demo-grid">
+          <form id="lz-demo-form" class="lz-demo-controls">
+            <label for="lz-business">Nombre del negocio</label>
+            <input id="lz-business" maxlength="80" placeholder="Ej. Café Roma" autocomplete="organization" required>
+            <label for="lz-sector">Rubro</label>
+            <select id="lz-sector"><option>Gastronomía</option><option>Estética y belleza</option><option>Comercio y productos</option><option>Servicios profesionales</option><option>Deportes y fitness</option><option>Otro rubro / a definir</option></select>
+            <fieldset><legend>Dirección de color</legend>
+              <div class="lz-swatches">
+                <label><input type="radio" name="lz-color" value="calida" checked><span style="--sw:#a34a31">Cálida</span></label>
+                <label><input type="radio" name="lz-color" value="natural"><span style="--sw:#285949">Natural</span></label>
+                <label><input type="radio" name="lz-color" value="creativa"><span style="--sw:#5a3df2">Creativa</span></label>
+                <label><input type="radio" name="lz-color" value="elegante"><span style="--sw:#272639">Elegante</span></label>
+              </div>
+            </fieldset>
+            <label for="lz-reference">Instagram o web (opcional)</label>
+            <input id="lz-reference" maxlength="200" placeholder="@tunegocio" autocomplete="off">
+            <button class="btn btn-primary btn-lg" type="submit">Solicitar mi demo personalizada <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+            <a href="/funnel/" class="lz-secondary">Prefiero completar el brief visual</a>
+            <small>La vista previa no se publica ni envía datos. Podés solicitar una propuesta después de probarla.</small>
+          </form>
+          <div class="lz-preview-wrap">
+            <div class="lz-browser"><span aria-hidden="true">● ● ●</span><strong>Vista conceptual</strong><span aria-hidden="true">↗</span></div>
+            <div id="lz-preview" class="lz-preview" data-palette="calida" data-layout="food">
+              <div class="lz-preview-nav"><strong id="lz-preview-name">Tu negocio</strong><span>Inicio · Servicios</span></div>
+              <div class="lz-preview-hero">
+                <div><span id="lz-preview-kicker">GASTRONOMÍA</span><h3 id="lz-preview-title">El sabor de encontrarnos.</h3><p id="lz-preview-copy">Conocé nuestra propuesta y elegí tu próximo momento.</p><button type="button" id="lz-preview-action">Explorar la carta</button></div>
+                <div class="lz-preview-art" aria-hidden="true"><span></span><span></span><span></span></div>
+              </div>
+              <div id="lz-preview-details" class="lz-preview-details" hidden><p id="lz-preview-detail">Menú de temporada · Reservas · Ubicación</p><button type="button" id="lz-preview-close">Cerrar</button></div>
+              <div class="lz-preview-nav lz-preview-foot"><span>Diseño original a medida</span><span>Ejemplo ilustrativo</span></div>
+            </div>
+            <p class="lz-preview-note">Esto es un concepto interactivo, no una plantilla ni una web terminada.</p>
+          </div>
+        </div>
+        <noscript><p><a href="/funnel/">Completá el brief visual para solicitar tu demo.</a></p></noscript>
+      </div>
+    </section>
+
     <section class="section" id="como-funciona">
       <div class="wrap">
         <div class="section-head">
@@ -181,8 +227,8 @@
           </li>
           <li class="step">
             <span class="step-num">2</span>
-            <h3>Ves un boceto gratis</h3>
-            <p>Te mostramos cómo quedaría tu landing antes de decidir. Si te gusta, te pasamos el presupuesto.</p>
+            <h3>Explorás una demo gratis</h3>
+            <p>Probás una primera versión visual e interactiva. Si te gusta, acordamos el alcance y la cotización antes de desarrollarla.</p>
             <span class="step-time"><i class="bi bi-eye"></i> Gratis</span>
           </li>
           <li class="step">
@@ -226,9 +272,9 @@
           <i class="bi bi-patch-check-fill" aria-hidden="true"></i>
           <div>
             <h2>Primero la ves, después decidís.</h2>
-            <p>Te mostramos un boceto gratis de tu landing. Si te gusta, avanzamos; si no, no pagás nada. Y antes de que salga online la revisás y hacemos los ajustes.</p>
+            <p>Explorá una vista previa sin compromiso. Luego preparamos una propuesta a medida: solo empezamos el desarrollo completo cuando la aprobás.</p>
           </div>
-          <a class="btn btn-dark" href="/funnel/" >Pedir boceto gratis</a>
+          <a class="btn btn-dark" href="#demo" >Pedir demo gratis</a>
         </div>
       </div>
     </section>
@@ -243,6 +289,14 @@
             <p>Demos desarrolladas por Lanzate para distintos rubros. Son ejemplos ilustrativos: sus marcas, precios y datos de contacto no representan negocios reales. Tocá cualquiera para ver el diseño funcionando.</p>
           </div>
         </div>
+        <div class="lz-filter" role="group" aria-label="Filtrar ejemplos por rubro" id="lz-filter">
+          <button type="button" data-filter="all" aria-pressed="true">Todos</button>
+          <button type="button" data-filter="belleza" aria-pressed="false">Belleza</button>
+          <button type="button" data-filter="comercio" aria-pressed="false">Comercio</button>
+          <button type="button" data-filter="bienestar" aria-pressed="false">Bienestar</button>
+          <button type="button" data-filter="inmuebles" aria-pressed="false">Inmobiliaria</button>
+        </div>
+        <p id="lz-filter-status" class="lz-filter-status" role="status">5 ejemplos</p>
         <div class="examples" data-examples>
           <a class="example is-wide" href="proyectos/barberia-la-esquilada/" target="_blank" rel="noopener">
             <span class="example-shot"><img src="img/ejemplos/barberia-3d.webp" alt="Landing de La Esquilada" width="800" height="500" loading="lazy" decoding="async"></span>
@@ -327,12 +381,12 @@
             <h3><i class="bi bi-rocket-takeoff-fill"></i> Lanzate</h3>
             <ul>
               <li class="is-ok">Implementación presupuestada por proyecto</li>
-              <li class="is-ok">Nos contás por WhatsApp y vemos un boceto</li>
+              <li class="is-ok">Nos contás qué hacés y probás una demo</li>
               <li class="is-ok">Diseño profesional pensado para tu rubro</li>
               <li class="is-ok">Publicada en tu hosting y con tu dominio</li>
               <li class="is-ok">Mantenimiento mensual acordado</li>
             </ul>
-            <a class="btn btn-primary btn-block" href="/funnel/" >Pedir boceto gratis <i class="bi bi-arrow-right"></i></a>
+            <a class="btn btn-primary btn-block" href="#demo" >Pedir demo gratis <i class="bi bi-arrow-right"></i></a>
           </div>
           <div class="vs-col">
             <h3><i class="bi bi-building"></i> Agencia tradicional</h3>
@@ -348,11 +402,23 @@
       </div>
     </section>
 
-    <section class="section about" id="quien" hidden>
+    <section class="section section-tint lz-cost" id="inversion" aria-labelledby="inversion-title">
+      <div class="wrap">
+        <div class="section-head"><p class="kicker">Una propuesta a medida</p><h2 id="inversion-title">Qué estás pagando, desde el primer día.</h2><p>Sin planes ni cargos sorpresa. Cotizamos tu web según su alcance y acordamos todo antes de empezar.</p></div>
+        <div class="lz-cost-grid">
+          <article><span class="lz-cost-tag">Gratis</span><h3>Vista previa</h3><p>Explorá una idea para tu web antes de decidir.</p></article>
+          <article><span class="lz-cost-tag">Pago único</span><h3>Implementación</h3><p>Diseño original, desarrollo responsive, revisión y publicación. 50% al comenzar y 50% antes de publicar, salvo acuerdo distinto.</p></article>
+          <article><span class="lz-cost-tag">Abono mensual</span><h3>Mantenimiento</h3><p>Cambios y soporte según lo acordado. Hosting y dominio a tu nombre, abonados directamente al proveedor. Funciones especiales aparte.</p></article>
+        </div>
+        <div class="lz-cost-actions"><a class="btn btn-primary" href="#demo">Solicitar propuesta</a><a href="/negocios/planes.html">Ver alcance y condiciones</a></div>
+      </div>
+    </section>
+
+    <section class="section about" id="quien">
       <div class="wrap about-grid">
         <div class="about-photo">
           <!-- Reemplazá las iniciales por tu foto: <img src="img/ro.jpg" alt="Ro, creadora de Lanzate" width="480" height="560" loading="lazy"> -->
-          <span class="about-initials" aria-hidden="true">RG</span>
+          <img src="/img/ro.jpg" alt="Rosario Gebala" width="682" height="1024" loading="lazy">
         </div>
         <div class="about-copy">
           <p class="kicker">Quién está detrás</p>
@@ -364,7 +430,7 @@
             <li><i class="bi bi-palette"></i><span><b>Diseño gráfico</b> en la UBA</span></li>
             <li><i class="bi bi-chat-heart"></i><span><b>Trato directo</b>, sin intermediarios</span></li>
           </ul>
-          <a class="btn btn-primary" href="https://wa.me/5491166035111?text=Hola%2C%20quiero%20consultar%20por%20Lanzate" data-wa-link><i class="bi bi-whatsapp"></i> Escribime</a>
+          <a class="btn btn-primary" href="https://www.linkedin.com/in/rosariogebala/" target="_blank" rel="noopener"><i class="bi bi-linkedin"></i> Conocé mi trayectoria</a>
         </div>
       </div>
     </section>
@@ -394,8 +460,8 @@
             <p>Preparamos una única propuesta a medida con el costo de implementación y el abono mensual de mantenimiento. Acordamos el alcance y los cambios incluidos antes de empezar. Las funciones complejas se cotizan por separado. <a href="/negocios/planes.html">Conocé qué incluye la propuesta.</a></p>
           </details>
           <details>
-            <summary>¿El boceto es gratis de verdad?</summary>
-            <p>Sí. Te mostramos cómo quedaría tu landing y decidís después, sin compromiso.</p>
+            <summary>¿La demo es gratis de verdad?</summary>
+            <p>Sí. Probás una vista previa conceptual gratis. La demo no es la web final ni se publica automáticamente; el diseño y el desarrollo a medida se acuerdan después.</p>
           </details>
           <details>
             <summary>¿Cuándo está lista mi landing?</summary>
@@ -437,9 +503,9 @@
         </div>
         <span class="final-rocket" aria-hidden="true"><i class="bi bi-rocket-takeoff-fill"></i></span>
         <h2>Contanos qué hacés y te mostramos cómo se vería.</h2>
-        <p>El boceto es gratis y sin compromiso.</p>
+        <p>La demo es gratis y sin compromiso.</p>
         <div class="hero-ctas">
-          <a class="btn btn-lime btn-lg" href="/funnel/" >Pedí tu boceto gratis <i class="bi bi-arrow-right"></i></a>
+          <a class="btn btn-lime btn-lg" href="#demo" >Pedí tu demo gratis <i class="bi bi-arrow-right"></i></a>
           <a class="btn btn-outline-light btn-lg" href="#ejemplos">Ver demos</a>
         </div>
       </div>
@@ -456,6 +522,7 @@
         <h3>Sitio</h3>
         <a href="#como-funciona">Cómo funciona</a>
         <a href="#proyectos">Proyectos</a>
+        <a href="#inversion">Inversión</a>
         <a href="#preguntas">Preguntas</a>
       </div>
       <div>
@@ -495,6 +562,7 @@
   <script defer src="js/main.js?v=20261216landing"></script>
   <script defer src="js/legal.js?v=20261120precios"></script>
   <script defer src="js/medicion.js?v=20261207sprint"></script>
+  <script defer src="js/negocios-demo.js?v=20270101"></script>
 </body>
 </html>
 
