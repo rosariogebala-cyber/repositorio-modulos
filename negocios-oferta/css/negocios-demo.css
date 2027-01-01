@@ -35,3 +35,6 @@
 .faq-help-btn{background:#187c43!important;color:white!important}
 @media(max-width:760px){.lz-demo-grid,.lz-cost-grid{grid-template-columns:1fr}.lz-preview-wrap{margin-top:10px}.lz-preview-hero{padding:18px;gap:12px}.lz-preview-art{height:130px}.lz-preview-hero h3{font-size:1.55rem}}
 @media(prefers-reduced-motion:reduce){.lz-preview{transition:none}}
+/* El salto directo desde el hero debe dejar la banda de servicios fuera
+   del encabezado fijo y mantener el título visible también en móvil. */
+#demo{scroll-margin-top:0;padding-top:clamp(96px,8vw,120px)}
