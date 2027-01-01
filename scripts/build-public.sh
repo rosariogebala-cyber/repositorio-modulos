@@ -64,8 +64,10 @@ mkdir -p "$studio_tmp"
 curl -fsSL --retry 3 -o "$studio_tmp/studio.tar.gz" https://codeload.github.com/rosariogebala-cyber/lanzate-studio/tar.gz/0a73da1c4b6f5435e063a116c8df841c338445ea
 tar -xzf "$studio_tmp/studio.tar.gz" -C "$studio_tmp" --strip-components=1
 cp "$studio_tmp/index.html" public/index.html
+node scripts/studio-web-cta.mjs public/index.html
 mkdir -p public/studio-assets public/ads
 cp -R "$studio_tmp/css" "$studio_tmp/js" "$studio_tmp/fonts" public/studio-assets/
+cp studio-oferta/web-cta.css public/studio-assets/css/web-cta.css
 # Conservar el contraste del hero de Studio que ya está publicado.
 sed -i 's|^\.hero-sub { max-width: 520px; color: rgba(255, 255, 255, .86); font-size: 17.5px; line-height: 1.55; }$|.hero-sub { max-width: 520px; color: #fff; font-size: 17.5px; line-height: 1.55; text-shadow: 0 1px 14px rgba(16, 8, 48, .7); }|' public/studio-assets/css/styles.css
 for dir in img emails maquetado instagram playable-ads; do
@@ -87,6 +89,8 @@ test -s public/instagram/index.html
 test -s public/playable-ads/index.html
 test -s public/studio-assets/css/playables.css
 grep -q 'www.lanzate.com.ar/negocios/' public/index.html
+grep -q 'id="web-cta-title"' public/index.html
+test -s public/studio-assets/css/web-cta.css
 cat > public/sitemap.xml <<'STUDIO_SITEMAP'
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

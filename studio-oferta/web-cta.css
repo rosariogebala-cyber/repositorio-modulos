@@ -1,0 +1,15 @@
+/* CTA comercial dentro de la sección web. Reusa la gráfica y botones de Studio. */
+.web-cta {
+  margin-top: clamp(32px, 5vw, 64px);
+  background: radial-gradient(circle at 92% 10%, rgba(90, 61, 242, .62), transparent 52%), #241656;
+}
+.web-cta .boceto-copy { min-width: 0; }
+.web-cta h3 { font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.12; font-weight: 800; }
+.web-cta .boceto-actions { min-width: 0; max-width: 100%; }
+.web-cta .boceto-actions .btn { white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.web-cta .boceto-actions p { color: #d5f660; font-size: .88rem; font-weight: 600; text-align: center; margin: 0; }
+.web-cta .btn:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+@media (max-width: 620px) {
+  .web-cta { padding: 26px 20px; gap: 22px; border-radius: 24px; }
+  .web-cta .boceto-actions { width: 100%; }
+}
