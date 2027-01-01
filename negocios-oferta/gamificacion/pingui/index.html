@@ -61,6 +61,7 @@
   "use strict";
   var cv = document.getElementById("c"), ctx = cv.getContext("2d");
   var VW = 360, VH = 640, dpr = 1, scale = 1, ox = 0, oy = 0;
+  var CONE_Y = 488, CONE_W = 86, STACK_SEAT = CONE_Y + 24, STACK_WIDTHS = [84, 76, 68, 61, 55], STACK_STEP = .37, SETTLE_TIME = .18;
   var flavors = ["uva", "durazno", "chocolate", "menta", "frutilla"].map(function (name) {
     var img = new Image();
     img.src = "/ads/demos/pingui-ruleta/images/" + name + ".png";
@@ -127,12 +128,14 @@
   function finish() {
     if (won) return;
     won = true; playing = false; playButton.hidden = true;
-    end.hidden = false; end.classList.add("on"); replay.focus({preventScroll:true});
+    // Let the fifth scoop settle before covering the stack with the coupon.
+    setTimeout(function () { if (won) { end.hidden = false; end.classList.add("on"); replay.focus({preventScroll:true}); } }, 550);
   }
   function ready(img) { return img && img.complete && img.naturalWidth; }
+  function scoopHeight(img, w) { return ready(img) ? w * img.naturalHeight / img.naturalWidth : w; }
   function scoop(x, y, w, img, seated) {
     if (!ready(img)) return;
-    var h = w * img.naturalHeight / img.naturalWidth;
+    var h = scoopHeight(img, w);
     if (!seated) {
       ctx.fillStyle = "rgba(60,24,36,.2)";
       ctx.beginPath();
@@ -143,7 +146,7 @@
   }
   function drawCone(x, y) {
     if (!ready(coneImg)) return;
-    var w = 86;
+    var w = CONE_W;
     var h = w * coneImg.naturalHeight / coneImg.naturalWidth;
     ctx.fillStyle = "rgba(60,24,36,.18)";
     ctx.beginPath();
@@ -151,17 +154,36 @@
     ctx.fill();
     ctx.drawImage(coneImg, x - w / 2, y, w, h);
   }
+  // The same geometry drives the drawing and collision, even when the
+  // image ratios differ. Smaller, overlapping scoops keep the tower compact.
+  function stackSlots() {
+    var bottom = STACK_SEAT;
+    return stack.map(function (item, i) {
+      var w = STACK_WIDTHS[i], h = scoopHeight(item.img, w);
+      var slot = { item: item, w: w, h: h, bottom: bottom, top: bottom - h,
+        lean: i === 0 ? 0 : (i % 2 ? 5 : -4) };
+      bottom -= h * STACK_STEP;
+      return slot;
+    });
+  }
+  function catchSurface() {
+    var slots = stackSlots();
+    if (!slots.length) return { y: CONE_Y + 10, x: cone, w: CONE_W };
+    var top = slots[slots.length - 1];
+    // Collect the next scoop near the top of the tower, not at the cone.
+    return { y: top.top + top.h * .22, x: cone + top.lean, w: top.w };
+  }
   function drawStack(x) {
-    var w = 92;
-    var seat = 462;
-    for (var i = 0; i < stack.length; i++) {
-      var img = stack[i];
-      if (!ready(img)) continue;
-      var h = w * img.naturalHeight / img.naturalWidth;
-      var lean = i === 0 ? 0 : (i % 2 ? 7 : -6);
-      var bottom = seat - i * h * .46;
-      scoop(x + lean, bottom - h * .66, w, img, true);
-    }
+    stackSlots().forEach(function (slot) {
+      var item = slot.item;
+      if (!ready(item.img)) return;
+      var p = Math.min(1, Math.max(0, (t - item.time) / SETTLE_TIME));
+      var eased = 1 - Math.pow(1 - p, 3);
+      var w = item.fromW + (slot.w - item.fromW) * eased;
+      var bottom = item.fromBottom + (slot.bottom - item.fromBottom) * eased;
+      var offset = item.fromX + (slot.lean - item.fromX) * eased;
+      scoop(x + offset, bottom - scoopHeight(item.img, w) * .66, w, item.img, true);
+    });
   }
   function shop() {
     var sky = ctx.createLinearGradient(0, 0, 0, VH);
@@ -190,11 +212,11 @@
   function draw() {
     shop();
     scoops.forEach(function (s) { scoop(s.x, s.y, s.w, s.f); });
-    drawCone(cone, 426);
+    drawCone(cone, CONE_Y);
     drawStack(cone);
     if (hint) {
       ctx.font = "34px serif";
-      ctx.fillText("👆", cone - 8, 470);
+      ctx.fillText("👆", cone - 8, CONE_Y + 41);
     }
     ctx.save();
     ctx.globalAlpha = .16;
@@ -216,10 +238,20 @@
         scoops.push({ x: 54 + Math.random() * 252, y: -80, w: 80 + Math.random() * 8, vy: 250 + Math.random() * 30, f: flavors[Math.floor(Math.random() * flavors.length)] });
       }
       scoops.forEach(function (s) {
+        var h = scoopHeight(s.f, s.w);
+        var previousBottom = s.y + h * .66;
         s.vy += 160 * dt;
         s.y += s.vy * dt;
-        if (!won && !s.got && s.y > 430 && s.y < 530 && Math.abs(s.x - cone) < 58) {
-          s.got = true; stack.push(s.f); caught++;
+        var bottom = s.y + h * .66;
+        var surface = catchSurface();
+        // Detect the crossing of the visible catch surface, including fast
+        // frames, without allowing a scoop to fall through the tower.
+        var over = Math.abs(s.x - surface.x) <= (surface.w + s.w) * .37;
+        if (!won && !s.got && previousBottom <= surface.y + 5 && bottom >= surface.y && over) {
+          s.got = true;
+          stack.push({ img: s.f, time: t, fromW: s.w, fromX: s.x - cone,
+            fromBottom: Math.min(bottom, surface.y + 5) });
+          caught++;
           score.textContent = caught + " / 5";
           if (caught >= 5) finish();
         }
