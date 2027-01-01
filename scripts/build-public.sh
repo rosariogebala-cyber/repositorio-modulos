@@ -66,6 +66,8 @@ tar -xzf "$studio_tmp/studio.tar.gz" -C "$studio_tmp" --strip-components=1
 cp "$studio_tmp/index.html" public/index.html
 mkdir -p public/studio-assets public/ads
 cp -R "$studio_tmp/css" "$studio_tmp/js" "$studio_tmp/fonts" public/studio-assets/
+# Conservar el contraste del hero de Studio que ya está publicado.
+sed -i 's|^\.hero-sub { max-width: 520px; color: rgba(255, 255, 255, .86); font-size: 17.5px; line-height: 1.55; }$|.hero-sub { max-width: 520px; color: #fff; font-size: 17.5px; line-height: 1.55; text-shadow: 0 1px 14px rgba(16, 8, 48, .7); }|' public/studio-assets/css/styles.css
 for dir in img emails maquetado instagram playable-ads; do
   test ! -e "public/$dir"
   cp -R "$studio_tmp/$dir" public/
@@ -74,7 +76,7 @@ cp -R "$studio_tmp/ads/demos" public/ads/
 # Only rewrite the homepage's stylesheet and script URLs. Anchor navigation,
 # demo iframes and linked images keep their original root-relative behavior.
 sed -i 's|href="css/|href="studio-assets/css/|g;s|src="js/|src="studio-assets/js/|g' public/index.html public/playable-ads/index.html
-find public/index.html public/playable-ads/index.html -type f -exec sed -Ei 's#(studio-assets/(css|js)/[^"?]+)(\?v=[^"]*)?"#\1?v=20261216menu"#g' {} +
+find public/index.html public/playable-ads/index.html -type f -exec sed -Ei 's#(studio-assets/(css|js)/[^"?]+)(\?v=[^"]*)?"#\1?v=20261228hero"#g' {} +
 for file in studio-assets/css/styles.css studio-assets/css/icons.css studio-assets/fonts/icons.woff2 studio-assets/css/studio.css studio-assets/js/config.js studio-assets/js/main.js studio-assets/js/studio.js studio-assets/js/stats.js img/hero-email.webp img/hero-ad.webp img/hero-landing.webp img/share.jpg emails/zumbo-newsletter.html emails/volcan-promo.html emails/cometa-bienvenida.html maquetado/zumbo/index.html maquetado/zumbo/diseno.jpg ads/demos/volcan-plataformas/index.html ads/demos/rayo-penales/index.html ads/demos/cometa-runner/index.html ads/demos/pingui-ruleta/index.html ads/demos/tranvia-raspadita/index.html ads/demos/fruti-memory/index.html ads/demos/zumbo-banners/index.html ads/demos/tranvia-banners/index.html ads/demos/pingui-banners/index.html; do
   test -s "public/$file"
 done
