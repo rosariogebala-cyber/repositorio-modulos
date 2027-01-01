@@ -79,6 +79,7 @@ cp -R "$studio_tmp/ads/demos" public/ads/
 # demo iframes and linked images keep their original root-relative behavior.
 sed -i 's|href="css/|href="studio-assets/css/|g;s|src="js/|src="studio-assets/js/|g' public/index.html public/playable-ads/index.html
 find public/index.html public/playable-ads/index.html -type f -exec sed -Ei 's#(studio-assets/(css|js)/[^"?]+)(\?v=[^"]*)?"#\1?v=20261228hero"#g' {} +
+sed -i 's|studio-assets/css/web-cta.css?v=20261228hero|studio-assets/css/web-cta.css?v=manifiesto-20270101|g' public/index.html
 for file in studio-assets/css/styles.css studio-assets/css/icons.css studio-assets/fonts/icons.woff2 studio-assets/css/studio.css studio-assets/js/config.js studio-assets/js/main.js studio-assets/js/studio.js studio-assets/js/stats.js img/hero-email.webp img/hero-ad.webp img/hero-landing.webp img/share.jpg emails/zumbo-newsletter.html emails/volcan-promo.html emails/cometa-bienvenida.html maquetado/zumbo/index.html maquetado/zumbo/diseno.jpg ads/demos/volcan-plataformas/index.html ads/demos/rayo-penales/index.html ads/demos/cometa-runner/index.html ads/demos/pingui-ruleta/index.html ads/demos/tranvia-raspadita/index.html ads/demos/fruti-memory/index.html ads/demos/zumbo-banners/index.html ads/demos/tranvia-banners/index.html ads/demos/pingui-banners/index.html; do
   test -s "public/$file"
 done

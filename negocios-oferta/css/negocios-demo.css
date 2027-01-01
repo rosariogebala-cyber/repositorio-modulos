@@ -50,3 +50,9 @@
   .lz-cost-grid{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){.lz-experience-card{transition:none}.lz-experience-card:hover{transform:none}}
+
+/* Manifiesto: una sola marca, diseño a medida. */
+.lz-experience-head .lz-manifesto { font-size:clamp(2rem,5vw,4rem); line-height:1.1; letter-spacing:-.035em; text-wrap:balance; max-width:860px; }
+.lz-manifesto-lead { display:block; font-size:.7em; margin-bottom:.4em; color:#241656; }
+.lz-manifesto-main { display:block; }
+.lz-manifesto em { color:#4c32d3; font-style:normal; }

@@ -13,3 +13,9 @@
   .web-cta { padding: 26px 20px; gap: 22px; border-radius: 24px; }
   .web-cta .boceto-actions { width: 100%; }
 }
+
+/* Manifiesto de diseño a medida */
+.web-cta .lz-manifesto { font-size:clamp(1.8rem,3.6vw,3rem); line-height:1.13; letter-spacing:-.032em; text-wrap:balance; }
+.web-cta .lz-manifesto-lead { display:block; font-size:.78em; color:#fff; margin-bottom:.35em; }
+.web-cta .lz-manifesto-main { display:block; color:#fff; }
+.web-cta .lz-manifesto em { color:#d5f660; font-style:normal; }

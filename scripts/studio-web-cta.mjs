@@ -28,8 +28,8 @@ replaceOnce(anchor, `        </div>
 
         <section class="boceto-box web-cta" aria-labelledby="web-cta-title">
           <div class="boceto-copy">
-            <h3 id="web-cta-title">¿Creamos tu próxima web?</h3>
-            <p>Desde la primera idea hasta su publicación. Diseñamos experiencias digitales originales, funcionales y con personalidad.</p>
+            <h3 id="web-cta-title" class="lz-manifesto"><span class="lz-manifesto-lead">No vendemos páginas web.</span> <span class="lz-manifesto-main">Diseñamos <em>experiencias digitales</em> que hacen que tu marca se destaque.</span></h3>
+            <p>Tu identidad, tu historia y tus objetivos. Desde la primera idea hasta la publicación.</p>
           </div>
           <div class="boceto-actions">
             <a class="btn btn-lime btn-lg" href="https://www.lanzate.com.ar/negocios/">Descubrí lo que podemos crear <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
