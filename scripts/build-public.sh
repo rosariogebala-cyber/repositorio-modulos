@@ -130,3 +130,6 @@ for file in public/propuestas/*.html; do grep -q 'name="robots" content="noindex
 
 # Renovar también CSS y JS de la interfaz tras las correcciones.
 find public/negocios -type f -name '*.html' -exec sed -Ei 's#((css/main\.css|js/main\.js))(\?v=[^"]*)?"#\1?v=20261216landing"#g' {} +
+
+# Unificar la presentación profesional en todos los sitios comerciales publicados.
+node scripts/normalize-professional-bio.mjs public
