@@ -285,7 +285,7 @@
     const title=$("#mission-title"); title.textContent=headlines[step];
     $("#mission-caption").textContent=step===0?"Una idea, muchas posibilidades.":step===9?"Tu brief ya está preparado.":"Tu misión va tomando forma. "+percent+"%";
     if(step===0){
-      const h=heading("Tu próxima web empieza acá.","Diseñamos una web original para tu marca, con un hero propio. Tocá las tarjetas que mejor te representan y prepararemos una propuesta personalizada, sin elegir planes.",true);
+      const h=heading("Tu próxima web empieza acá.","Diseñamos una web original para tu marca, con un hero propio. Las referencias son inspiración, no plantillas. Contanos qué te representa y crearemos una propuesta personalizada.",true);
       h.replaceChildren(document.createTextNode("Tu próxima web "),make("em","","empieza acá."));
       const pills=make("div","intro-pills");["Diseño original","Una propuesta a medida","Sin compromiso"].forEach(p=>pills.append(make("span","",p)));screen.append(pills);
       screen.append(button("Solicitud rápida · 1 min →","btn btn-lime btn-lg",()=>startQuick()),button("Completar el brief visual · 3–4 min","btn btn-primary btn-lg",()=>{quick=false;go(1)}));
@@ -330,7 +330,7 @@
       heading("¿Qué tenés preparado?","No hace falta tener todo para empezar. Seleccioná lo que ya tenés.");
       grid(materials,"materials",true);actions(()=>go(8));
     } else if(step===8){
-      heading(quick?"Solicitá tu demo gratis.":"¡Ya casi estamos!",quick?"Contanos lo básico para preparar una propuesta a medida.":"Solo necesitamos el nombre de tu negocio y un medio de contacto.");
+      heading(quick?"Solicitá tu demo a medida.":"¡Ya casi estamos!",quick?"Contanos lo básico para diseñar una propuesta original de tu marca.":"Solo necesitamos el nombre de tu negocio y un medio de contacto.");
       const form=make("form","fields");
       const business=field(form,"Nombre del negocio *","business","Ej. Alma Estética",true,false,120);
       business.addEventListener("input",()=>business.setCustomValidity(""));
