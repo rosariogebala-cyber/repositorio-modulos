@@ -45,7 +45,7 @@
   .legal{color:#fff4e3;opacity:.9;font-size:clamp(10px,2.8vmin,13px);text-align:center}
   @media(prefers-reduced-motion:reduce){.coin{animation:none}.meter i{transition:none}}
 </style>
-</head>
+<script defer src="/negocios/js/medicion.js?v=conversion-20270101" data-lz-silent></script></head>
 <body>
 <div class="ad">
   <div class="logo"><i>☕</i><div><b>Café Tranvía</b><small>Tostado en el barrio</small></div></div>
@@ -84,12 +84,14 @@
     for(let i=3;i<d.length;i+=64){total++;if(d[i]<20)clear++}
     const pct=clear/total;update(pct);if(pct>=.6)win();
   }
+  function report(name,experience){if(parent!==window)parent.postMessage({type:"lz-demo-event",name,experience},location.origin);else window.LZTrack?.(name,experience);}
+let started=false;function begin(){if(!started){started=true;report("game_start","tranvia")}}
   function win(){
-    if(done)return;done=true;down=false;last=null;cv.hidden=true;coin.hidden=true;prize.setAttribute('aria-hidden','false');update(1);
+    if(done)return;begin();report("game_complete","tranvia");done=true;down=false;last=null;cv.hidden=true;coin.hidden=true;prize.setAttribute('aria-hidden','false');update(1);
     hint.textContent='¡Descubriste tu café! Cupón de demostración.';reveal.hidden=true;replay.hidden=false;replay.focus({preventScroll:true});
   }
-  function reset(){done=false;down=false;last=null;cv.hidden=false;coin.hidden=false;prize.setAttribute('aria-hidden','true');hint.textContent='Raspá el 60% para descubrir tu regalo.';reveal.hidden=false;replay.hidden=true;paint();update(0);reveal.focus({preventScroll:true});}
-  cv.addEventListener('pointerdown',e=>{if(done)return;down=true;last=null;coin.hidden=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}scratch(pos(e));progress();e.preventDefault()});
+  function reset(){started=false;done=false;down=false;last=null;cv.hidden=false;coin.hidden=false;prize.setAttribute('aria-hidden','true');hint.textContent='Raspá el 60% para descubrir tu regalo.';reveal.hidden=false;replay.hidden=true;paint();update(0);reveal.focus({preventScroll:true});}
+  cv.addEventListener('pointerdown',e=>{if(done)return;begin();down=true;last=null;coin.hidden=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}scratch(pos(e));progress();e.preventDefault()});
   cv.addEventListener('pointermove',e=>{if(!down||done)return;scratch(pos(e));const now=performance.now();if(now-lastCheck>180){lastCheck=now;progress()}e.preventDefault()});
   function end(){if(!down)return;down=false;last=null;progress()}
   cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);cv.addEventListener('lostpointercapture',end);

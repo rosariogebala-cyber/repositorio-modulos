@@ -46,7 +46,7 @@
   .legal{opacity:1;color:#12352a;font-size:clamp(10px,2.8vmin,13px);text-align:center}
   @media(prefers-reduced-motion:reduce){.c,.end{transition:none}.end .bottle,.c.ok .front{animation:none}}
 </style>
-</head>
+<script defer src="/negocios/js/medicion.js?v=conversion-20270101" data-lz-silent></script></head>
 <body>
 <div class="ad">
   <div class="top"><div class="logo">Fruti<span>Pópolis</span></div><div class="timer">2×1</div></div>
@@ -69,7 +69,7 @@
   const fruits=[['🍓','frutilla'],['🍍','ananá'],['🥭','mango'],['🍊','naranja'],['🍌','banana'],['🥝','kiwi']];
   const grid=document.getElementById('grid'),count=document.getElementById('count'),end=document.getElementById('end'),replay=document.getElementById('replay');
   let open=[],pairs=0,lock=false,finished=false,timeout;
-  function init(){
+  function init(){started=false;
     clearTimeout(timeout);open=[];pairs=0;lock=false;finished=false;end.classList.remove('on');end.hidden=true;grid.replaceChildren();count.textContent='0 / 6 pares';
     const deck=fruits.concat(fruits);for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
     deck.forEach(([emoji,name],index)=>{
@@ -79,9 +79,11 @@
       c.append(back,front);c.addEventListener('click',()=>flip(c,index));grid.append(c);
     });
   }
-  function flip(c,index){
+  function report(name,experience){if(parent!==window)parent.postMessage({type:"lz-demo-event",name,experience},location.origin);else window.LZTrack?.(name,experience);}
+let started=false;
+function flip(c,index){
     if(finished||lock||c.classList.contains('up')||c.classList.contains('ok'))return;
-    c.classList.add('up');c.setAttribute('aria-label','Carta '+(index+1)+', '+c.dataset.f);open.push({c,index});if(open.length<2)return;
+    if(!started){started=true;report('game_start','fruti');}c.classList.add('up');c.setAttribute('aria-label','Carta '+(index+1)+', '+c.dataset.f);open.push({c,index});if(open.length<2)return;
     lock=true;const [a,b]=open;
     if(a.c.dataset.f===b.c.dataset.f){
       for(const item of [a,b]){item.c.classList.add('ok');item.c.setAttribute('aria-disabled','true');item.c.setAttribute('aria-label','Carta '+(item.index+1)+', '+item.c.dataset.f+', par encontrado')}
@@ -89,7 +91,7 @@
       if(pairs===6){finished=true;timeout=setTimeout(finish,450)}
     }else timeout=setTimeout(()=>{for(const item of [a,b]){item.c.classList.remove('up');item.c.setAttribute('aria-label','Carta '+(item.index+1)+', boca abajo')}open=[];lock=false},750);
   }
-  function finish(){end.hidden=false;end.classList.add('on');replay.focus({preventScroll:true})}
+  function finish(){report('game_complete','fruti');end.hidden=false;end.classList.add('on');replay.focus({preventScroll:true})}
   replay.addEventListener('click',()=>{init();grid.querySelector('button').focus({preventScroll:true})});init();
 })();
 </script>

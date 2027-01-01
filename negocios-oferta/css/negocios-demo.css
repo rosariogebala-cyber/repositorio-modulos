@@ -119,3 +119,10 @@
 .lz-game-layout{grid-template-areas:"intro demo" "details demo";align-items:start;column-gap:clamp(28px,6vw,80px);row-gap:20px}
 .lz-game-intro{grid-area:intro;align-self:end}.lz-game-details{grid-area:details;align-self:start}.lz-game-demo{grid-area:demo;align-self:center}.lz-game-copy .kicker{background:#352372;color:#d5f660;border:1px solid #a18aeb}
 @media(max-width:760px){.lz-game-layout{grid-template-areas:"intro" "demo" "details";gap:24px}}
+
+/* Una galería compacta con interacción real, también en pantallas pequeñas. */
+.lz-experience-switch{grid-template-columns:repeat(4,minmax(0,1fr))}
+.lz-shop-thumb{display:flex;width:100%;aspect-ratio:16/9;justify-content:center;align-items:center;background:radial-gradient(circle at 35% 40%,#fff0e5,#f9c3d7);overflow:hidden}
+.lz-shop-thumb img{width:43%;height:auto;aspect-ratio:auto;object-fit:contain;background:transparent;filter:drop-shadow(0 5px 4px #a23c6133)}
+.lz-shop-thumb img:first-child{transform:rotate(-12deg) translateX(8%)}.lz-shop-thumb img:last-child{transform:rotate(12deg) translateX(-8%)}
+@media(max-width:760px){.lz-experience-switch{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.lz-experience-card img,.lz-shop-thumb{aspect-ratio:16/9}.lz-shop-thumb img{aspect-ratio:auto}.lz-card-copy{padding:10px 11px}.lz-card-copy strong{font-size:.95rem}.lz-card-copy small{font-size:.76rem}}

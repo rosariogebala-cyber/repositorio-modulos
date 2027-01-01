@@ -55,7 +55,7 @@ test -s public/negocios/proyectos/compartido/demo.js
 grep -q 'www.lanzate.com.ar/negocios/' public/negocios/index.html
 
 # Invalidar caché de los scripts de medición al cambiar su versión.
-find public/negocios -type f -name '*.html' -exec sed -Ei 's#(js/(config|medicion)\.js)(\?v=[^"]*)?"#\1?v=20261216landing"#g' {} +
+find public/negocios -type f -name '*.html' -exec sed -Ei 's#(js/(config|medicion)\.js)(\?v=[^"]*)?"#\1?v=conversion-20270101"#g' {} +
 
 
 # Studio is the public homepage. Keep its CSS/JS isolated from the platform.
@@ -97,6 +97,7 @@ cat > public/sitemap.xml <<'STUDIO_SITEMAP'
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://www.lanzate.com.ar/</loc></url>
   <url><loc>https://www.lanzate.com.ar/playable-ads/</loc></url>
+  <url><loc>https://www.lanzate.com.ar/negocios/</loc><lastmod>2027-01-01</lastmod></url>
 </urlset>
 STUDIO_SITEMAP
 
@@ -133,3 +134,14 @@ find public/negocios -type f -name '*.html' -exec sed -Ei 's#((css/main\.css|js/
 
 # Unificar la presentación profesional en todos los sitios comerciales publicados.
 node scripts/normalize-professional-bio.mjs public
+
+# Recursos comerciales compartidos y recorrido de campaña.
+cp studio-oferta/growth.css public/studio-assets/css/growth.css
+cp studio-oferta/growth.js public/studio-assets/js/growth.js
+cp studio-oferta/pingui-email.html public/emails/pingui-campana.html
+node --check public/studio-assets/js/growth.js
+node scripts/growth-commercial.mjs public
+grep -q 'id="campana-integral"' public/index.html
+grep -q 'id="campana-integral"' public/negocios/index.html
+grep -q 'id="lz-advisor-title"' public/negocios/index.html
+test -s public/negocios/proyectos/pingui-tienda/index.html

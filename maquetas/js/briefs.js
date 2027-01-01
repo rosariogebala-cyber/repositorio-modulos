@@ -2,6 +2,19 @@
 "use strict";
 const $=s=>document.querySelector(s), labels={nuevo:"Nuevo brief",analisis:"En análisis",demo_pendiente:"Demo en desarrollo",demo_enviada:"Demo enviada",presupuesto:"Presupuesto enviado",negociacion:"Negociación",cliente:"Cliente confirmado",archivado:"Archivado"};
 let rows=[],selected=new URLSearchParams(location.search).get("brief")||"",next=null;
+
+// Seguimiento calculado en días hábiles. El próximo contacto se guarda en las notas privadas existentes (sin nueva infraestructura).
+const followOffsets={nuevo:0,analisis:1,demo_pendiente:2,demo_enviada:2,presupuesto:3,negociacion:3};
+const followMarker=/\n?\[seguimiento:(\d{4}-\d{2}-\d{2})\]\s*$/;
+const localDay=v=>{try{return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(v));}catch{return ""}};
+function validDay(v){return /^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v+"T12:00:00Z"))}
+function addWorkDays(day,n){if(!validDay(day))return "";const d=new Date(day+"T12:00:00Z");while(n>0){d.setUTCDate(d.getUTCDate()+1);if(d.getUTCDay()!==0&&d.getUTCDay()!==6)n--;}return d.toISOString().slice(0,10);}
+function suggestedDue(r,status=r.status,changed=false){if(!(status in followOffsets))return "";const last=changed?localDay(new Date()):localDay([...(r.history||[])].reverse().find(h=>h.status===status)?.at||r.created_at);return addWorkDays(last,followOffsets[status]);}
+function due(r){if(!(r.status in followOffsets))return "";const saved=(r.internal_notes||"").match(followMarker)?.[1];return validDay(saved)?saved:suggestedDue(r);}
+function isDue(r){const d=due(r);return Boolean(d&&d<=localDay(new Date()));}
+function displayDay(d){return validDay(d)?d.split("-").reverse().join("/"):"Sin fecha";}
+function presetMessage(r){const name=r.payload?.business||"tu negocio",demo=/^https:\/\//i.test(r.demo_url||"")?r.demo_url:"";switch(r.status){case "demo_enviada":return "¡Hola! Desde Lánzate queríamos saber si pudiste explorar la demo de "+name+". "+(demo?"Te dejamos el link: "+demo+" ":"")+"¿Qué te pareció la propuesta?";case "presupuesto":case "negociacion":return "¡Hola! Desde Lánzate te escribimos para saber si tenés alguna duda sobre la propuesta de "+name+". Estamos para ayudarte a definir el alcance.";default:return "¡Hola! Gracias por tu interés en Lánzate. Recibimos la solicitud para "+name+". ¿Coordinamos los próximos pasos para tu propuesta a medida?";}}
+
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function btn(text,cls,fn){const b=el("button",cls,text);b.type="button";b.addEventListener("click",fn);return b;}
 function date(v){try{return new Intl.DateTimeFormat("es-AR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Argentina/Buenos_Aires"}).format(new Date(v));}catch{return "—";}}
@@ -36,18 +49,19 @@ async function load(reset=true){
 function render(){
   $("#total").textContent=rows.length;$("#fresh").textContent=rows.filter(r=>r.status==="nuevo").length;
   $("#working").textContent=rows.filter(r=>["analisis","demo_pendiente"].includes(r.status)).length;
-  $("#customers").textContent=rows.filter(r=>r.status==="cliente").length;$("#more").hidden=next===null;renderList();renderDetail();
+  $("#customers").textContent=rows.filter(r=>r.status==="cliente").length;$("#due-count").textContent=rows.filter(isDue).length;$("#more").hidden=next===null;renderList();renderDetail();
 }
 function renderList(){
   const q=$("#search").value.trim().toLowerCase(),f=$("#status-filter").value;
-  const visible=rows.filter(r=>(!f||r.status===f)&&(!q||[r.payload.business,r.payload.sector,r.payload.contact].join(" ").toLowerCase().includes(q)));
+  const onlyDue=$("#due-filter").checked;
+  const visible=rows.filter(r=>(!onlyDue||isDue(r))&&(!f||r.status===f)&&(!q||[r.payload.business,r.payload.sector,r.payload.contact].join(" ").toLowerCase().includes(q)));
   const list=$("#lead-list");list.replaceChildren();
   if(!visible.length)list.append(el("p","crm-empty","No hay solicitudes con estos filtros."));
   for(const r of visible){
     const b=btn("","lead-row",()=>{selected=r.id;renderList();renderDetail();if(matchMedia("(max-width:800px)").matches)$("#detail").scrollIntoView({block:"start"});});b.setAttribute("aria-pressed",String(r.id===selected));
     const avatar=el("span","lead-avatar",(r.payload.business||"?").slice(0,2).toUpperCase());
     const info=el("span","lead-info");info.append(el("strong","",r.payload.business),el("small","",r.payload.sector+" · "+date(r.created_at)));
-    b.append(avatar,info,pill(r.status));list.append(b);
+    if(due(r)){const tag=el("small",isDue(r)?"follow-overdue":"follow-next",isDue(r)?"Seguimiento pendiente":"Seguimiento "+displayDay(due(r)));info.append(tag);}b.append(avatar,info,pill(r.status));list.append(b);
   }
 }
 function pair(list,label,value,wide=false){if(!value)return;const d=el("div",wide?"wide":"");d.append(el("dt","",label),el("dd","",Array.isArray(value)?value.join(", "):String(value)));list.append(d);}
@@ -287,13 +301,16 @@ function renderDetail(){
   d.append(data);
   d.append(el("h2","","Seguimiento comercial"));
   const form=el("form","crm-form"),status=el("select","");populateSelect(status);status.value=r.status;
-  const notes=el("textarea","");notes.maxLength=3000;notes.placeholder="Notas de la reunión, dudas, próximos pasos…";notes.value=r.internal_notes||"";
+  const notes=el("textarea","");notes.maxLength=3000;notes.placeholder="Notas de la reunión, dudas, próximos pasos…";notes.value=(r.internal_notes||"").replace(followMarker,"");
+  const nextDate=el("input","");nextDate.type="date";nextDate.value=due(r);nextDate.disabled=!(r.status in followOffsets);
+  status.addEventListener("change",()=>{nextDate.disabled=!(status.value in followOffsets);nextDate.value=suggestedDue(r,status.value,true);});
   const url=el("input","");url.type="url";url.maxLength=500;url.placeholder="https://…";url.value=r.demo_url||"";
-  for(const [name,node] of [["Estado",status],["Notas internas",notes],["Link a la demo",url]]){const label=el("label","",name);label.append(node);form.append(label);}
+  for(const [name,node] of [["Estado",status],["Próximo seguimiento (editable)",nextDate],["Notas internas",notes],["Link a la demo",url]]){const label=el("label","",name);label.append(node);form.append(label);}
   const message=el("span","crm-notice");message.setAttribute("role","status");const save=el("button","btn btn-primary","Guardar cambios");save.type="submit";const actions=el("div","crm-form-actions");actions.append(message,save);form.append(actions);
   form.addEventListener("submit",async e=>{e.preventDefault();save.disabled=true;message.textContent="Guardando…";try{
     if(url.value.trim()&&!/^https:\/\//i.test(url.value.trim()))throw Error("link");
-    const changes={id:r.id,expected_updated_at:r.updated_at,status:status.value,internal_notes:notes.value,demo_url:url.value.trim()};
+    if(notes.value.trim().length>2965&&!nextDate.disabled&&validDay(nextDate.value))throw Error("notes_length");
+    const changes={id:r.id,expected_updated_at:r.updated_at,status:status.value,internal_notes:notes.value.trim()+(!nextDate.disabled&&validDay(nextDate.value)?"\n[seguimiento:"+nextDate.value+"]":""),demo_url:url.value.trim()};
     let updated;
     const saved=await api("PUT",changes);
     updated={...saved.brief,cliente_id:r.cliente_id,cliente_tipo:r.cliente_tipo};
@@ -305,8 +322,17 @@ function renderDetail(){
     rows=rows.map(x=>x.id===updated.id?updated:x);render();
     const notice=$("#detail .crm-notice");
     notice.textContent=syncNotice||saved.aviso||"Cambios guardados.";
-  }catch(err){message.textContent=err.message==="link"?"Ingresá una URL HTTPS válida.":err.message==="conflict"?"Otro usuario cambió la ficha. Actualizá la lista antes de editar.":"No se pudo guardar. Reintentá.";save.disabled=false;}});
+  }catch(err){message.textContent=err.message==="notes_length"?"Acortá las notas para guardar la fecha de seguimiento.":err.message==="link"?"Ingresá una URL HTTPS válida.":err.message==="conflict"?"Otro usuario cambió la ficha. Actualizá la lista antes de editar.":"No se pudo guardar. Reintentá.";save.disabled=false;}});
   d.append(form);
+  if(r.status in followOffsets){
+    const follow=el("div","crm-plan follow-card");
+    follow.append(el("h3","","Próximo contacto"),el("p","",isDue(r)?"Este brief requiere seguimiento. Copiá un mensaje sugerido, revisalo y enviá por el canal correspondiente si querés.":"Próximo seguimiento: "+displayDay(due(r))+". Podés cambiar la fecha arriba."));
+    const draft=el("textarea","");draft.value=presetMessage(r);draft.rows=4;draft.setAttribute("aria-label","Mensaje sugerido de seguimiento");follow.append(draft);
+    const outcome=el("p","");outcome.setAttribute("role","status");
+    const copyAction=btn("Copiar mensaje de seguimiento","btn btn-ghost",async()=>{try{await navigator.clipboard.writeText(draft.value);outcome.textContent="Mensaje copiado. No se envió automáticamente."}catch{draft.focus();draft.select();outcome.textContent="Seleccioná y copiá el mensaje."}});
+    const deferAction=btn("Programar próximo contacto +2 días hábiles","btn btn-ghost",()=>{nextDate.value=addWorkDays(localDay(new Date()),2);nextDate.disabled=false;nextDate.focus();outcome.textContent="Fecha sugerida actualizada. Guardá los cambios para registrarla."});
+    follow.append(copyAction,deferAction,outcome);d.append(follow);
+  }
   if(r.status!=="archivado"){
     const box=el("div","crm-plan");
     box.append(el("h3","","Propuesta comercial a medida"),
@@ -337,7 +363,7 @@ function renderDetail(){
   d.append(el("h2","","Historial"));const history=el("ul","crm-history");for(const entry of [...(r.history||[])].reverse()){const li=el("li","");li.append(el("strong","",labels[entry.status]||entry.status),el("span","",date(entry.at)));history.append(li);}d.append(history);
 }
 populateSelect($("#status-filter"),true);
-$("#search").addEventListener("input",renderList);$("#status-filter").addEventListener("change",renderList);
+$("#search").addEventListener("input",renderList);$("#status-filter").addEventListener("change",renderList);$("#due-filter").addEventListener("change",renderList);
 function reload(reset) {
   $("#list-error").textContent="";
   load(reset).catch(()=>{ $("#loading").hidden=true;$("#list-error").textContent="No se pudieron cargar los briefs. Tocá Actualizar para reintentar."; });

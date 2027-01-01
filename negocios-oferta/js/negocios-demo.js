@@ -19,7 +19,8 @@
       name: 'Marea Yoga',
       url: '/negocios/proyectos/yoga-marea/',
       instruction: 'Tocá el sol para hacer una pausa y respirar. Explorá los horarios y probá reservar una clase.'
-    }
+    },
+    pingui: {name:'Pingüi Helados',url:'/negocios/proyectos/pingui-tienda/',instruction:'Elegí sabores, armá tu caja y probá el carrito. Explorá también la gestión de stock de ejemplo.'}
   };
   function select(button) {
     const project = projects[button.dataset.experience];

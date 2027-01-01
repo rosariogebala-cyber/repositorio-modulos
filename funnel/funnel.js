@@ -2,13 +2,14 @@
   "use strict";
   const $ = s => document.querySelector(s);
   const screen = $("#screen");
-  const state = { gameInterest:"", planInterest:"", sector:"", other:"", offering:[], audience:[], differentiator:[], market:"", goal:"", sections:[], functions:[], style:"", tone:[], motion:"", colors:"", font:"", inspiration:"", avoid:[], materials:[], business:"", name:"", reference:"", timeline:"", budget:"", notes:"", contact:"", consent:false, website_check:"" };
+  const state = { gameInterest:"", planInterest:"", serviceInterest:"", sector:"", other:"", offering:[], audience:[], differentiator:[], market:"", goal:"", sections:[], functions:[], style:"", tone:[], motion:"", colors:"", font:"", inspiration:"", avoid:[], materials:[], business:"", name:"", reference:"", timeline:"", budget:"", notes:"", contact:"", consent:false, website_check:"" };
   let requestId="", requestSignature="";
   const localPreview=!["lanzate.com.ar","www.lanzate.com.ar"].includes(location.hostname);
   let step = 0, quick = false;
   const planNames = Object.freeze({presencia:"Web Presencia",ventas:"Web Ventas",autogestionable:"Web Autogestionable",suscripcion:"Web por suscripción"});
   const gameOptions = ["Promociones y descuentos","Minijuegos personalizados","Tests y recomendadores","Prefiero que Lánzate me proponga una idea","Por ahora, no"];
   const params = new URLSearchParams(location.search);
+  const allowedSources=["asesor","campana","tienda","juego","email","proyectos","studio","negocios"];const origin=allowedSources.includes(params.get("origen"))?params.get("origen"):"directo";if(params.get("servicio")==="integral")state.serviceInterest="Web + email + ads";
   if(params.get("interactivo")==="1") state.gameInterest=gameOptions[3];
   if(Object.hasOwn(planNames,params.get("plan"))) state.planInterest=planNames[params.get("plan")];
   const quickPalettes = {calida:"Neutros y cálidos",natural:"Fresca y natural",creativa:"Vibrante y creativa",elegante:"Sobria y elegante"};
@@ -18,13 +19,13 @@
     state.sector=sectors.some(x=>x[1]===prefill.sector)?prefill.sector:(state.sector||"");
     state.reference=String(prefill.reference||state.reference||"").slice(0,200);
     state.colors=quickPalettes[prefill.palette]||state.colors;
-    state.goal=state.goal||(state.planInterest===planNames.ventas?"Vender productos":"Recibir más consultas");
+    state.goal=state.goal||({[planNames.ventas]:"Vender productos",[planNames.autogestionable]:"Gestionar mi catálogo",[planNames.suscripcion]:"Generar confianza y profesionalizar mi marca"}[state.planInterest]||"Recibir más consultas");window.LZTrack?.("brief_start","quick");
     state.style=state.style||"A definir con Lanzate";
     state.sections=state.sections.length?state.sections:["Servicios","Contacto por WhatsApp"];
     go(8);
   }
   const sectors = [["🍴","Gastronomía"],["🧴","Estética y belleza"],["🩺","Salud y bienestar"],["🛍️","Comercio y productos"],["💼","Servicios profesionales"],["🏠","Inmobiliaria y construcción"],["📚","Educación"],["🏃","Deportes y fitness"],["✈️","Turismo"],["🎉","Eventos y entretenimiento"],["🛠️","Oficios y servicios técnicos"],["🎨","Arte, diseño y cultura"],["✨","Otro rubro / a definir"]];
-  const goals = [["💬","Recibir más consultas"],["👥","Conseguir nuevos clientes"],["🛒","Vender productos"],["📅","Recibir reservas o turnos"],["⭐","Generar confianza y profesionalizar mi marca"],["🖼️","Mostrar mis trabajos"],["📣","Dar a conocer mi negocio"],["📩","Captar contactos o inscripciones"]];
+  const goals = [["💬","Recibir más consultas"],["👥","Conseguir nuevos clientes"],["🛒","Vender productos"],["📅","Recibir reservas o turnos"],["⭐","Generar confianza y profesionalizar mi marca"],["🖼️","Mostrar mis trabajos"],["📣","Dar a conocer mi negocio"],["🛍️","Gestionar mi catálogo"],["📩","Captar contactos o inscripciones"]];
   const common = ["Servicios","Sobre el negocio","Testimonios","Ubicación y horarios","Contacto por WhatsApp"];
   const specific = {
     "Gastronomía":["Menú y precios","Reservas","Delivery o pedidos","Fotos del local"],
@@ -225,7 +226,7 @@
     return [
       ["Negocio",state.business.trim()],["Nombre",state.name.trim()],["Contacto",state.contact.trim()],["Rubro",state.sector],
       ["Qué ofrece",state.offering.join(", ")],["Público objetivo",state.audience.join(", ")],["Diferencial",state.differentiator.join(", ")],["Alcance geográfico",state.market],
-      ["Objetivo",state.goal],["Plan de interés",state.planInterest],["Gamificación",state.gameInterest],["Contenido",state.sections.join(", ")||"A definir"],["Funcionalidades",state.functions.join(", ")],["Estilo",state.style],
+      ["Objetivo",state.goal],["Plan de interés",state.planInterest],["Gamificación",state.gameInterest],["Servicios adicionales",state.serviceInterest],["Contenido",state.sections.join(", ")||"A definir"],["Funcionalidades",state.functions.join(", ")],["Estilo",state.style],
       ["Sensación de marca",state.tone.join(", ")],["Animaciones",state.motion],["Colores / identidad",colorDirection()],["Referencias de diseño",state.inspiration.trim()],["Qué evitar",state.avoid.join(", ")],
       ["Material",state.materials.join(", ")||"A definir"],["Instagram / web del negocio",state.reference.trim()],["Plazo",state.timeline],["Presupuesto orientativo",state.budget.trim()],["Comentarios",state.notes.trim()]
     ].filter(([,v])=>v);
@@ -241,7 +242,7 @@
     return h.slice(0,8)+"-"+h.slice(8,12)+"-"+h.slice(12,16)+"-"+h.slice(16,20)+"-"+h.slice(20);
   }
   function payload(){
-    return {schema_version:2,business:state.business,name:state.name,contact:state.contact,sector:state.sector,offering:state.offering.join(", "),audience:state.audience.join(", "),differentiator:state.differentiator.join(", "),market:state.market,goal:state.goal,sections:state.sections,functions:state.functions,style:state.style,tone:state.tone,motion:state.motion,colors:colorDirection(),inspiration:state.inspiration,avoid:state.avoid.join(", "),materials:state.materials,reference:state.reference,timeline:state.timeline,budget:state.budget,notes:[state.planInterest?"Plan de interés: "+state.planInterest:"",state.gameInterest?"Gamificación: "+state.gameInterest:"",state.notes].filter(Boolean).join("\n")};
+    return {schema_version:2,business:state.business,name:state.name,contact:state.contact,sector:state.sector,offering:state.offering.join(", "),audience:state.audience.join(", "),differentiator:state.differentiator.join(", "),market:state.market,goal:state.goal,sections:state.sections,functions:state.functions,style:state.style,tone:state.tone,motion:state.motion,colors:colorDirection(),inspiration:state.inspiration,avoid:state.avoid.join(", "),materials:state.materials,reference:state.reference,timeline:state.timeline,budget:state.budget,notes:[origin!=="directo"?"Origen comercial: "+origin:"",state.serviceInterest?"Servicios de interés: "+state.serviceInterest:"",state.planInterest?"Plan de interés: "+state.planInterest:"",state.gameInterest?"Gamificación: "+state.gameInterest:"",state.notes].filter(Boolean).join("\n")};
   }
   function confirmation(id,preview){
     screen.replaceChildren();
@@ -270,7 +271,7 @@
       const r=await fetch(window.LANZATE_BRIEF_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:requestId,payload:data,consent:state.consent,website_check:state.website_check})});
       const result=await r.json();
       if(!r.ok||result.saved!==true||result.id!==requestId)throw Error(result.error||"storage");
-      confirmation(result.id,false);
+      window.LZTrack?.("brief_saved",quick?"quick":"full");confirmation(result.id,false);
     }catch(err){
       const messages={not_configured:"El registro online todavía no está conectado. Reintentá más tarde.",rate_limit:"Recibimos varias solicitudes. Esperá un rato y reintentá.",invalid:"Revisá tus datos de contacto.",conflict:"Hubo un conflicto. Revisá el brief e intentá nuevamente."};
       status.textContent=messages[err.message]||"No pudimos confirmar el guardado. Reintentá.";
@@ -293,7 +294,7 @@
       const h=heading("Tu próxima web empieza acá.","Diseñamos una web original para tu marca, con un hero propio. Las referencias son inspiración, no plantillas. Contanos qué te representa y crearemos una propuesta personalizada.",true);
       h.replaceChildren(document.createTextNode("Tu próxima web "),make("em","","empieza acá."));
       const pills=make("div","intro-pills");["Diseño original","Una propuesta a medida","Sin compromiso"].forEach(p=>pills.append(make("span","",p)));screen.append(pills);
-      screen.append(button("Solicitud rápida · 1 min →","btn btn-lime btn-lg",()=>startQuick()),button("Completar el brief visual · 3–4 min","btn btn-primary btn-lg",()=>{quick=false;go(1)}));
+      screen.append(button("Solicitud rápida · 1 min →","btn btn-lime btn-lg",()=>startQuick()),button("Completar el brief visual · 3–4 min","btn btn-primary btn-lg",()=>{quick=false;window.LZTrack?.("brief_start","full");go(1)}));
     } else if(step===1){
       heading("¿A qué te dedicás?","Elegí el rubro que mejor representa a tu negocio.");
       grid(sectors,"sector");
@@ -342,13 +343,15 @@
       if(quick){
         choiceField(form,"Rubro *","sector",sectors.map(x=>x[1]));
         const sector=form.querySelector('select[name="sector"]');sector.required=true;
-        field(form,"Instagram o web (opcional)","reference","@tunegocio",false,false,200);
-        choiceField(form,"Tu objetivo (opcional)","goal",goals.map(x=>x[1]));
-        choiceField(form,"¿Qué plan te interesa? (opcional)","planInterest",Object.values(planNames));
       }
-      choiceField(form,"¿Te gustaría sumar una experiencia interactiva? (opcional)","gameInterest",gameOptions);
+      if(quick&&(state.planInterest||state.serviceInterest)){const selection=make("p","lz-quick-selection");selection.textContent="Tu selección: "+[state.planInterest,state.serviceInterest].filter(Boolean).join(" · ");form.append(selection);}
+      const optional=make("details","classic-styles");const optionalSummary=make("summary","classic-summary");optionalSummary.append(make("span","","Contanos un poco más (opcional)"),make("span","classic-chevron","⌄"));optional.append(optionalSummary);const optionalFields=make("div","fields");
+      if(quick){field(optionalFields,"Instagram o web","reference","@tunegocio",false,false,200);choiceField(optionalFields,"Tu objetivo","goal",goals.map(x=>x[1]));choiceField(optionalFields,"¿Qué plan te interesa?","planInterest",Object.values(planNames));}
+      choiceField(optionalFields,"¿Te gustaría sumar una experiencia interactiva?","gameInterest",gameOptions);
+      choiceField(optionalFields,"¿Qué otros servicios te interesan?","serviceInterest",["Solo web","Email marketing","Ads y publicidad interactiva","Web + email + ads","Prefiero que me asesoren"]);
+      optional.append(optionalFields);form.append(optional);
       const contact=field(form,"WhatsApp o email *","contact","Ej. +54 9 11 1234 5678",true);
-      contact.autocomplete="off";contact.addEventListener("input",()=>contact.setCustomValidity(""));
+      contact.autocomplete="on";contact.addEventListener("input",()=>contact.setCustomValidity(""));
       const extras=make("details","classic-styles");const extraSummary=make("summary","classic-summary");extraSummary.append(make("span","","Plazo y presupuesto (opcional)"),make("span","classic-chevron","⌄"));extras.append(extraSummary);
       const extraFields=make("div","fields");
       choiceField(extraFields,"¿Cuándo te gustaría tenerla?","timeline",["Lo antes posible","En las próximas semanas","En 1 a 2 meses","No tengo fecha definida"]);
@@ -360,7 +363,7 @@
       if(localPreview)form.append(make("p","preview-warning","Vista de prueba. Usá datos ficticios; no se guardarán ni enviarán a un servidor."));
       const bar=make("div","actions");bar.append(button("← Volver","back",()=>{if(quick){quick=false;go(0)}else go(7)}));
       const submit=make("button","btn btn-primary btn-lg","Ver mi brief →");submit.type="submit";bar.append(submit);form.append(bar);
-      form.addEventListener("submit",e=>{e.preventDefault();if(!state.business.trim()){business.setCustomValidity("Ingresá el nombre de tu negocio.");business.reportValidity();return}if(!validContact(state.contact)){contact.setCustomValidity("Ingresá un WhatsApp o un email válido.");contact.reportValidity();return}go(9)});
+      form.addEventListener("submit",e=>{e.preventDefault();if(!state.business.trim()){business.setCustomValidity("Ingresá el nombre de tu negocio.");business.reportValidity();return}if(!validContact(state.contact)){contact.setCustomValidity("Ingresá un WhatsApp o un email válido.");contact.reportValidity();return}window.LZTrack?.("brief_review",quick?"quick":"full");go(9)});
       screen.append(form);
     } else {
       heading("¡Tenemos rumbo! 🚀","Revisá tus respuestas y mandanos el brief. Así podemos preparar tu demo.");

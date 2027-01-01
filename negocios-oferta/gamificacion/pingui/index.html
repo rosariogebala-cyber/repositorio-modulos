@@ -50,8 +50,9 @@ h1{left:8%;right:8%;top:calc(230px * var(--sc,1));font-size:calc(27px * var(--sc
 .ui[data-state="paused"] .pause-note{display:block}
 .legal{bottom:calc(6px * var(--sc,1));font-size:clamp(9px,calc(11px * var(--sc,1)),14px)}
 .end{padding:6%;gap:calc(14px * var(--sc,1))}.end h2{font-size:calc(38px * var(--sc,1))}.end p{font-size:calc(17px * var(--sc,1))}
+.game-shop-link{pointer-events:auto;background:#fff;color:#291a3e;font-size:clamp(11px,calc(14px * var(--sc,1)),17px);font-weight:800;text-decoration:none;border:1px solid #291a3e;border-radius:999px;padding:9px 14px}.game-shop-link:focus-visible{outline:3px solid #2b846c}
 </style>
-</head>
+<script defer src="/negocios/js/medicion.js?v=conversion-20270101" data-lz-silent></script></head>
 <body>
 <canvas id="c" tabindex="0" aria-label="Juego de atrapar helados. Usá el puntero o las flechas izquierda y derecha."></canvas>
 <div class="ui" data-state="ready">
@@ -65,6 +66,7 @@ h1{left:8%;right:8%;top:calc(230px * var(--sc,1));font-size:calc(27px * var(--sc
     <p>Desbloqueaste un cupón de ejemplo.</p>
     <strong class="coupon">PINGÜI · 10% OFF</strong>
     <p class="coupon-note">Cupón ficticio. No canjeable.</p>
+    <a href="/negocios/proyectos/pingui-tienda/?promo=pingui10&amp;origen=juego" class="game-shop-link" target="_blank" rel="noopener">Probá la tienda con tu promo</a>
     <button class="cta" id="replay" type="button">JUGAR OTRA VEZ</button>
   </div>
   <div class="game-controls"><button id="play" type="button">EMPEZAR</button></div>
@@ -73,6 +75,7 @@ h1{left:8%;right:8%;top:calc(230px * var(--sc,1));font-size:calc(27px * var(--sc
 <script>
 (function () {
   "use strict";
+  function report(name,experience){if(parent!==window)parent.postMessage({type:"lz-demo-event",name,experience},location.origin);else window.LZTrack?.(name,experience);}
   var cv = document.getElementById("c"), ctx = cv.getContext("2d");
   var VW = 360, VH = 640, dpr = 1, scale = 1, ox = 0, oy = 0;
   var CONE_Y = 488, CONE_W = 86, STACK_SEAT = CONE_Y + 24, STACK_WIDTHS = [84, 76, 68, 61, 55], STACK_STEP = .37, SETTLE_TIME = .18;
@@ -84,7 +87,7 @@ h1{left:8%;right:8%;top:calc(230px * var(--sc,1));font-size:calc(27px * var(--sc
   var coneImg = new Image();
   coneImg.src = "/ads/demos/pingui-ruleta/images/cono.png";
   var cone = 180, aim = 180, scoops = [], stack = [], playing = false, won = false, caught = 0, spawn = 0, hint = true, t = 0;
-  var ui = document.querySelector(".ui");
+  var ui = document.querySelector(".ui"); var hasStarted=false;
   var playButton = document.getElementById("play"), end = document.getElementById("end"), replay = document.getElementById("replay"), score = document.getElementById("score");
   var noise = document.createElement("canvas");
   noise.width = noise.height = 96;
@@ -114,7 +117,7 @@ h1{left:8%;right:8%;top:calc(230px * var(--sc,1));font-size:calc(27px * var(--sc
   }
   function start(x) {
     aim = Math.max(48, Math.min(VW - 48, x));
-    if (!playing && !won) { playing = true; ui.dataset.state = "playing"; hint = false; playButton.textContent = "PAUSA"; }
+    if (!playing && !won) { if(!hasStarted){hasStarted=true;report("game_start","pingui");} playing = true; ui.dataset.state = "playing"; hint = false; playButton.textContent = "PAUSA"; }
   }
   function pause() {
     if (!playing || won) return;
@@ -122,7 +125,7 @@ h1{left:8%;right:8%;top:calc(230px * var(--sc,1));font-size:calc(27px * var(--sc
     playButton.textContent = "CONTINUAR";
   }
   function reset() {
-    won = false; playing = false; ui.dataset.state = "ready"; caught = 0; spawn = 0; cone = aim = 180; scoops = []; stack = []; hint = true;
+    won = false; playing = false; hasStarted=false; ui.dataset.state = "ready"; caught = 0; spawn = 0; cone = aim = 180; scoops = []; stack = []; hint = true;
     score.textContent = "0 / 5"; end.classList.remove("on"); end.hidden = true;
     playButton.hidden = false; playButton.textContent = "EMPEZAR";
   }
@@ -143,7 +146,7 @@ h1{left:8%;right:8%;top:calc(230px * var(--sc,1));font-size:calc(27px * var(--sc
   document.addEventListener("visibilitychange", function () { if (document.hidden) pause(); });
   function finish() {
     if (won) return;
-    won = true; playing = false; ui.dataset.state = "finished"; playButton.hidden = true;
+    won = true; playing = false; report("game_complete","pingui"); ui.dataset.state = "finished"; playButton.hidden = true;
     // Let the fifth scoop settle before covering the stack with the coupon.
     setTimeout(function () { if (won) { end.hidden = false; end.classList.add("on"); replay.focus({preventScroll:true}); } }, 550);
   }
