@@ -99,3 +99,18 @@
 .lz-game-full{color:#d5f660;text-decoration:underline;text-underline-offset:3px;font-size:.85rem}
 .lz-gamification :focus-visible,.lz-plan-add-on :focus-visible{outline:3px solid #fff;outline-offset:4px}
 @media(max-width:760px){.lz-game-layout{grid-template-columns:1fr;gap:34px}.lz-game-copy h2{font-size:clamp(2.2rem,9vw,3.2rem)}.lz-game-demo{max-width:400px}.lz-game-device{max-width:min(320px,88vw)}}
+
+/* Promociones jugables, tres identidades y un juego activo a la vez. */
+.lz-promo-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 auto 13px;max-width:460px}
+.lz-promo-choice{min-width:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:11px 4px;border-radius:13px;border:2px solid transparent;cursor:pointer;font:inherit;line-height:1.18;text-align:center;transition:transform .2s,box-shadow .2s}
+.lz-promo-choice strong{font-size:clamp(.86rem,1.6vw,1.04rem);font-weight:800}
+.lz-promo-choice span{font-size:.72rem;font-weight:600}
+.lz-promo-choice i{font-size:1.2rem;line-height:1.2;margin:0 0 3px}
+.lz-promo-pink{background:#ffd5e5;color:#751a48}
+.lz-promo-coffee{background:#ffdf9a;color:#402010}
+.lz-promo-fruit{background:#e3f9b0;color:#17472f}
+.lz-promo-choice[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px #d5f660,0 5px 16px #130b3f88}
+.lz-promo-choice:hover{transform:translateY(-2px)}
+.lz-promo-instruction{font-size:.87rem;color:#fff;line-height:1.35;margin:0 auto 12px;max-width:380px;min-height:2.7em}
+.lz-promo-choice:focus-visible{outline:3px solid #fff;outline-offset:4px}
+@media(prefers-reduced-motion:reduce){.lz-promo-choice{transition:none}.lz-promo-choice:hover{transform:none}}

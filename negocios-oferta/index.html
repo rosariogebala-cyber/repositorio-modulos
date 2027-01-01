@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="css/main.css?v=20261216landing">
   <link rel="stylesheet" href="css/hero.css?v=20261120cls">
   <link rel="stylesheet" href="css/legal.css?v=20261120precios">
-  <link rel="stylesheet" href="css/negocios-demo.css?v=gamificacion-20270101">
+  <link rel="stylesheet" href="css/negocios-demo.css?v=promos-20270101">
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -303,10 +303,19 @@
             <p class="lz-game-note">Podés sumar campañas por <a href="/#email">email</a> y <a href="/#ads">publicidad creativa</a> para atraer visitas y continuar la experiencia. Cotizamos el desarrollo y las activaciones según tu objetivo.</p>
           </div>
           <div class="lz-game-demo">
-            <div class="lz-game-demo-head"><h3>Probá el desafío Pingüi Helados</h3><p>Atrapá cinco gustos y desbloqueá un cupón de ejemplo.</p></div>
-            <div class="lz-game-device"><iframe src="/negocios/gamificacion/pingui/" title="Pingüi Helados: juego interactivo de atrapar helados" loading="lazy"></iframe></div>
-            <p class="lz-game-demo-caption">Demo jugable de Lánzate · Marca y cupón ficticios. No hay premios reales ni registro de participantes.</p>
-            <a class="lz-game-full" href="/negocios/gamificacion/pingui/" target="_blank" rel="noopener">Abrir juego en pantalla completa <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+            <div class="lz-game-demo-head"><h3>Elegí una promo y probá el juego</h3><p>Tres formas de convertir visitas en promociones.</p></div>
+            <div class="lz-promo-choices" role="group" aria-label="Elegí una experiencia promocional">
+              <button type="button" class="lz-promo-choice lz-promo-pink" data-promo="pingui" aria-pressed="true" aria-controls="lz-promo-demo"><i class="bi bi-controller" aria-hidden="true"></i><strong>10% OFF</strong><span>Atrapá helados</span></button>
+              <button type="button" class="lz-promo-choice lz-promo-coffee" data-promo="tranvia" aria-pressed="false" aria-controls="lz-promo-demo"><i class="bi bi-ticket-perforated" aria-hidden="true"></i><strong>Café gratis</strong><span>Raspadita</span></button>
+              <button type="button" class="lz-promo-choice lz-promo-fruit" data-promo="fruti" aria-pressed="false" aria-controls="lz-promo-demo"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i><strong>2×1 en jugos</strong><span>Memory</span></button>
+            </div>
+            <div id="lz-promo-demo">
+              <p id="lz-promo-instruction" class="lz-promo-instruction" aria-live="polite">Pingüi Helados: atrapá cinco gustos para desbloquear un 10% OFF de ejemplo.</p>
+              <div class="lz-game-device"><iframe id="lz-promo-frame" src="/negocios/gamificacion/pingui/" title="Pingüi Helados: juego interactivo de atrapar helados" loading="lazy"></iframe></div>
+            </div>
+            <p class="lz-game-demo-caption">Demos de Lánzate · Marcas y promociones ficticias, sin premios reales ni registro de participantes.</p>
+            <a class="lz-game-full" id="lz-promo-full" href="/negocios/gamificacion/pingui/" target="_blank" rel="noopener">Abrir juego en pantalla completa <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+            <noscript><p><a href="/negocios/gamificacion/tranvia/">Probar raspadita</a> · <a href="/negocios/gamificacion/fruti/">Probar memory</a></p></noscript>
           </div>
         </div>
       </div>
@@ -578,6 +587,7 @@
   <script defer src="js/legal.js?v=20261120precios"></script>
   <script defer src="js/medicion.js?v=20261207sprint"></script>
   <script defer src="js/negocios-demo.js?v=experiencias-20270101"></script>
+  <script defer src="js/promos.js?v=20270101"></script>
 </body>
 </html>
 

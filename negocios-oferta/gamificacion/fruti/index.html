@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frutipópolis · Memory (demo)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body::after { content: ""; position: fixed; inset: 0; z-index: 6; pointer-events: none; opacity: .2; mix-blend-mode: multiply; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"); }
+  body { font-family: "Arial Rounded MT Bold", "Avenir Next", system-ui, sans-serif; color: #12352a; background: #fff8dc; user-select: none; }
+  .ad { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; padding: 5vh 6vw 3vh; background: radial-gradient(circle at 18% 12%, rgba(255,90,54,.2), transparent 32%), radial-gradient(circle at 100% 0, #ffd23f 0 18%, transparent 19%), radial-gradient(circle at 0 100%, #7ed957 0 24%, transparent 25%), linear-gradient(180deg, #fffdf6, #ffe7b0); }
+  .top { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+  .logo { font-weight: 900; font-size: 6.4vmin; letter-spacing: -.03em; line-height: .9; }
+  .logo span { display: block; color: #ff5a36; }
+  .timer { display: flex; align-items: center; gap: 1.2vmin; padding: 1vh 3vw; border-radius: 99px; background: #12352a; color: #fff; font-weight: 800; font-size: 4vmin; }
+  h1 { margin-top: 3vh; text-align: center; font-size: 6vmin; line-height: 1.1; }
+  h1 em { font-style: normal; color: #ff5a36; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.4vmin; width: min(88vw, 50vh); margin-top: 3vh; perspective: 800px; }
+  .c { position: relative; aspect-ratio: .82; cursor: pointer; transform-style: preserve-3d; transition: transform .55s cubic-bezier(.34,1.3,.64,1); will-change: transform; }
+  .c.up, .c.ok { transform: rotateY(180deg); }
+  .c > div { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 3vmin; backface-visibility: hidden; box-shadow: 0 .8vh 0 rgba(18,53,42,.25); }
+  .back { background: #12352a; color: #7ed957; font-size: 7vmin; font-weight: 900; background-image: radial-gradient(circle at 50% 50%, #1d5240 0 30%, transparent 31%); }
+  .front { background: linear-gradient(160deg, #fff 0%, #fff6df 100%); border: .7vmin solid #12352a; font-size: 9vmin; transform: rotateY(180deg); box-shadow: inset 0 0 0 1.4vmin rgba(255,210,63,.35); }
+  .c.ok .front { background: #e5ffd8; border-color: #3fae2a; animation: ok .4s ease; }
+  @keyframes ok { 50% { transform: rotateY(180deg) scale(1.08); } }
+  .count { margin-top: 2.4vh; font-weight: 800; font-size: 3.8vmin; }
+  .legal { margin-top: auto; font: 2.4vmin system-ui, sans-serif; opacity: .55; }
+  .end { position: absolute; inset: 0; z-index: 4; transform: scale(1.04); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4vh; padding: 8vw; text-align: center; background: #12352a; color: #fff; opacity: 0; pointer-events: none; transition: opacity .6s cubic-bezier(.22,1,.36,1), transform .6s cubic-bezier(.22,1,.36,1); }
+  .end.on { opacity: 1; pointer-events: auto; transform: none; }
+  .end .bottle { font-size: 26vmin; animation: pop .7s cubic-bezier(.2,1.6,.4,1) both; }
+  .end h2 { font-size: 8vmin; line-height: 1; }
+  .end h2 span { color: #ffd23f; }
+  .end p { font-size: 4vmin; opacity: .85; }
+  .cta { padding: 2.2vh 9vw; border: 0; border-radius: 99px; background: #ff5a36; color: #fff; font: 800 4.8vmin/1 inherit; font-family: inherit; cursor: default; pointer-events: none; box-shadow: 0 1.2vh 0 #b8361a; }
+  @keyframes pop { from { transform: scale(.2) rotate(15deg); opacity: 0; } }
+
+  .c{background:transparent;border:0;padding:0;min-width:0;min-height:44px}
+  .c:focus-visible{outline:3px solid #1b5d19;outline-offset:3px;border-radius:3vmin}
+  .c[aria-disabled=true]{cursor:default}
+  .end[hidden]{display:none}
+  .end .cta{pointer-events:auto;cursor:pointer;font:800 clamp(11px,4vmin,18px)/1.1 system-ui,sans-serif;padding:13px 20px;min-height:44px;background:#ffd23f;color:#12352a;box-shadow:0 5px 0 #b88316}
+  .end .cta:focus-visible{outline:3px solid white;outline-offset:4px}
+  .end .coupon{border:2px dashed #ffd23f;color:#fff;padding:12px 18px;border-radius:10px;font-size:5vmin}
+  .end .coupon-note{font-size:clamp(11px,3vmin,14px)}
+  .legal{opacity:1;color:#12352a;font-size:clamp(10px,2.8vmin,13px);text-align:center}
+  @media(prefers-reduced-motion:reduce){.c,.end{transition:none}.end .bottle,.c.ok .front{animation:none}}
+</style>
+</head>
+<body>
+<div class="ad">
+  <div class="top"><div class="logo">Fruti<span>Pópolis</span></div><div class="timer">2×1</div></div>
+  <h1>Encontrá los 6 pares<br>y <em>ganá un 2×1</em></h1>
+  <div class="grid" id="grid" role="group" aria-label="Cartas del juego memory"></div>
+  <p class="count" id="count" role="status" aria-live="polite">0 / 6 pares</p>
+  <p class="legal">Demo ficticia · Cupón no canjeable</p>
+  <div class="end" id="end" hidden>
+    <div class="bottle">🧃</div>
+    <h2 id="endTitle">¡Conseguiste<br><span>un 2×1!</span></h2>
+    <p>Dos jugos por el precio de uno. Cupón de ejemplo.</p>
+    <strong class="coupon">FRUTI · 2×1</strong>
+    <p class="coupon-note">Cupón ficticio. No canjeable.</p>
+    <button class="cta" id="replay" type="button">JUGAR OTRA VEZ</button>
+  </div>
+</div>
+<script>
+(function(){
+  'use strict';
+  const fruits=[['🍓','frutilla'],['🍍','ananá'],['🥭','mango'],['🍊','naranja'],['🍌','banana'],['🥝','kiwi']];
+  const grid=document.getElementById('grid'),count=document.getElementById('count'),end=document.getElementById('end'),replay=document.getElementById('replay');
+  let open=[],pairs=0,lock=false,finished=false,timeout;
+  function init(){
+    clearTimeout(timeout);open=[];pairs=0;lock=false;finished=false;end.classList.remove('on');end.hidden=true;grid.replaceChildren();count.textContent='0 / 6 pares';
+    const deck=fruits.concat(fruits);for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+    deck.forEach(([emoji,name],index)=>{
+      const c=document.createElement('button');c.type='button';c.className='c';c.dataset.f=name;c.setAttribute('aria-label','Carta '+(index+1)+', boca abajo');
+      const back=document.createElement('div');back.className='back';back.textContent='?';back.setAttribute('aria-hidden','true');
+      const front=document.createElement('div');front.className='front';front.textContent=emoji;front.setAttribute('aria-hidden','true');
+      c.append(back,front);c.addEventListener('click',()=>flip(c,index));grid.append(c);
+    });
+  }
+  function flip(c,index){
+    if(finished||lock||c.classList.contains('up')||c.classList.contains('ok'))return;
+    c.classList.add('up');c.setAttribute('aria-label','Carta '+(index+1)+', '+c.dataset.f);open.push({c,index});if(open.length<2)return;
+    lock=true;const [a,b]=open;
+    if(a.c.dataset.f===b.c.dataset.f){
+      for(const item of [a,b]){item.c.classList.add('ok');item.c.setAttribute('aria-disabled','true');item.c.setAttribute('aria-label','Carta '+(item.index+1)+', '+item.c.dataset.f+', par encontrado')}
+      pairs++;count.textContent=pairs+' / 6 pares';open=[];lock=false;
+      if(pairs===6){finished=true;timeout=setTimeout(finish,450)}
+    }else timeout=setTimeout(()=>{for(const item of [a,b]){item.c.classList.remove('up');item.c.setAttribute('aria-label','Carta '+(item.index+1)+', boca abajo')}open=[];lock=false},750);
+  }
+  function finish(){end.hidden=false;end.classList.add('on');replay.focus({preventScroll:true})}
+  replay.addEventListener('click',()=>{init();grid.querySelector('button').focus({preventScroll:true})});init();
+})();
+</script>
+</body>
+</html>
