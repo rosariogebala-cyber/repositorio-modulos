@@ -56,3 +56,20 @@
 .lz-manifesto-lead { display:block; font-size:.7em; margin-bottom:.4em; color:#241656; }
 .lz-manifesto-main { display:block; }
 .lz-manifesto em { color:#4c32d3; font-style:normal; }
+
+/* Soluciones web: la necesidad guía la contratación; el diseño sigue siendo a medida. */
+.lz-plan-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;max-width:1040px;margin:0 auto}
+.lz-plan-card{display:flex;flex-direction:column;gap:12px;padding:clamp(22px,3vw,34px);border:1px solid #d0c9e2;border-radius:20px;background:#fff;color:#201438;min-width:0}
+.lz-plan-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lz-plan-top i{font-size:1.8rem;color:#4c32d3}
+.lz-plan-card h3{font-size:clamp(1.4rem,3vw,1.9rem);line-height:1.12;margin:0}
+.lz-plan-card p{margin:0;line-height:1.5}
+.lz-plan-goal{font-weight:700;color:#241656}
+.lz-plan-audience{color:#615976;font-size:.86rem}
+.lz-plan-card .btn{margin-top:auto;align-self:flex-start;white-space:normal;text-align:left}
+.lz-plan-common{margin:24px auto 0;max-width:1040px;background:#241656;color:#fff;padding:24px clamp(20px,3vw,34px);border-radius:18px}
+.lz-plan-common h3{color:#d5f660;margin:0 0 8px}
+.lz-plan-common p{margin:0;color:#fff}
+.lz-plan-terms{max-width:1040px;margin:30px auto}
+.lz-plan-card :focus-visible{outline:3px solid #4c32d3;outline-offset:4px}
+@media(max-width:650px){.lz-plan-grid{grid-template-columns:1fr;gap:12px}.lz-plan-card .btn{width:100%;justify-content:center;text-align:center}}

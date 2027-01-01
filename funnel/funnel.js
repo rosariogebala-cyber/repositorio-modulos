@@ -2,10 +2,13 @@
   "use strict";
   const $ = s => document.querySelector(s);
   const screen = $("#screen");
-  const state = { sector:"", other:"", offering:[], audience:[], differentiator:[], market:"", goal:"", sections:[], functions:[], style:"", tone:[], motion:"", colors:"", font:"", inspiration:"", avoid:[], materials:[], business:"", name:"", reference:"", timeline:"", budget:"", notes:"", contact:"", consent:false, website_check:"" };
+  const state = { planInterest:"", sector:"", other:"", offering:[], audience:[], differentiator:[], market:"", goal:"", sections:[], functions:[], style:"", tone:[], motion:"", colors:"", font:"", inspiration:"", avoid:[], materials:[], business:"", name:"", reference:"", timeline:"", budget:"", notes:"", contact:"", consent:false, website_check:"" };
   let requestId="", requestSignature="";
   const localPreview=!["lanzate.com.ar","www.lanzate.com.ar"].includes(location.hostname);
   let step = 0, quick = false;
+  const planNames = Object.freeze({presencia:"Web Presencia",ventas:"Web Ventas",autogestionable:"Web Autogestionable",suscripcion:"Web por suscripción"});
+  const params = new URLSearchParams(location.search);
+  if(Object.hasOwn(planNames,params.get("plan"))) state.planInterest=planNames[params.get("plan")];
   const quickPalettes = {calida:"Neutros y cálidos",natural:"Fresca y natural",creativa:"Vibrante y creativa",elegante:"Sobria y elegante"};
   function startQuick(prefill={}) {
     quick=true;
@@ -13,7 +16,7 @@
     state.sector=sectors.some(x=>x[1]===prefill.sector)?prefill.sector:(state.sector||"");
     state.reference=String(prefill.reference||state.reference||"").slice(0,200);
     state.colors=quickPalettes[prefill.palette]||state.colors;
-    state.goal=state.goal||"Recibir más consultas";
+    state.goal=state.goal||(state.planInterest===planNames.ventas?"Vender productos":"Recibir más consultas");
     state.style=state.style||"A definir con Lanzate";
     state.sections=state.sections.length?state.sections:["Servicios","Contacto por WhatsApp"];
     go(8);
@@ -220,7 +223,7 @@
     return [
       ["Negocio",state.business.trim()],["Nombre",state.name.trim()],["Contacto",state.contact.trim()],["Rubro",state.sector],
       ["Qué ofrece",state.offering.join(", ")],["Público objetivo",state.audience.join(", ")],["Diferencial",state.differentiator.join(", ")],["Alcance geográfico",state.market],
-      ["Objetivo",state.goal],["Contenido",state.sections.join(", ")||"A definir"],["Funcionalidades",state.functions.join(", ")],["Estilo",state.style],
+      ["Objetivo",state.goal],["Plan de interés",state.planInterest],["Contenido",state.sections.join(", ")||"A definir"],["Funcionalidades",state.functions.join(", ")],["Estilo",state.style],
       ["Sensación de marca",state.tone.join(", ")],["Animaciones",state.motion],["Colores / identidad",colorDirection()],["Referencias de diseño",state.inspiration.trim()],["Qué evitar",state.avoid.join(", ")],
       ["Material",state.materials.join(", ")||"A definir"],["Instagram / web del negocio",state.reference.trim()],["Plazo",state.timeline],["Presupuesto orientativo",state.budget.trim()],["Comentarios",state.notes.trim()]
     ].filter(([,v])=>v);
@@ -236,7 +239,7 @@
     return h.slice(0,8)+"-"+h.slice(8,12)+"-"+h.slice(12,16)+"-"+h.slice(16,20)+"-"+h.slice(20);
   }
   function payload(){
-    return {schema_version:2,business:state.business,name:state.name,contact:state.contact,sector:state.sector,offering:state.offering.join(", "),audience:state.audience.join(", "),differentiator:state.differentiator.join(", "),market:state.market,goal:state.goal,sections:state.sections,functions:state.functions,style:state.style,tone:state.tone,motion:state.motion,colors:colorDirection(),inspiration:state.inspiration,avoid:state.avoid.join(", "),materials:state.materials,reference:state.reference,timeline:state.timeline,budget:state.budget,notes:state.notes};
+    return {schema_version:2,business:state.business,name:state.name,contact:state.contact,sector:state.sector,offering:state.offering.join(", "),audience:state.audience.join(", "),differentiator:state.differentiator.join(", "),market:state.market,goal:state.goal,sections:state.sections,functions:state.functions,style:state.style,tone:state.tone,motion:state.motion,colors:colorDirection(),inspiration:state.inspiration,avoid:state.avoid.join(", "),materials:state.materials,reference:state.reference,timeline:state.timeline,budget:state.budget,notes:[state.planInterest?"Plan de interés: "+state.planInterest:"",state.notes].filter(Boolean).join("\n")};
   }
   function confirmation(id,preview){
     screen.replaceChildren();
@@ -247,7 +250,7 @@
       const number=String(window.SITE?.whatsapp||"").replace(/\D/g,"");
       if(number){
         screen.append(make("p","sub","Si nos avisás por WhatsApp, podremos ver tu solicitud más rápido. No hace falta escribir nada."));
-        const message=["¡Hola, Lanzate! 🚀 Acabo de completar mi brief web.","","Negocio: "+state.business.trim(),"Rubro: "+state.sector,"Objetivo: "+state.goal,"Referencia de solicitud: "+id,"","El brief completo ya está guardado en su administrador. ¿Podemos preparar mi propuesta?"].join("\n");
+        const message=["¡Hola, Lanzate! 🚀 Acabo de completar mi brief web.","","Negocio: "+state.business.trim(),"Rubro: "+state.sector,"Objetivo: "+state.goal,...(state.planInterest?["Plan de interés: "+state.planInterest]:[]),"Referencia de solicitud: "+id,"","El brief completo ya está guardado en su administrador. ¿Podemos preparar mi propuesta?"].join("\n");
         const wa=make("a","btn btn-whatsapp-brief btn-lg btn-block");
         wa.append(make("i","bi bi-whatsapp"),document.createTextNode(" Avisar a Lanzate por WhatsApp"));
         wa.href="https://wa.me/"+number+"?text="+encodeURIComponent(message);wa.target="_blank";wa.rel="noopener noreferrer";
@@ -339,6 +342,7 @@
         const sector=form.querySelector('select[name="sector"]');sector.required=true;
         field(form,"Instagram o web (opcional)","reference","@tunegocio",false,false,200);
         choiceField(form,"Tu objetivo (opcional)","goal",goals.map(x=>x[1]));
+        choiceField(form,"¿Qué plan te interesa? (opcional)","planInterest",Object.values(planNames));
       }
       const contact=field(form,"WhatsApp o email *","contact","Ej. +54 9 11 1234 5678",true);
       contact.autocomplete="off";contact.addEventListener("input",()=>contact.setCustomValidity(""));
@@ -367,7 +371,7 @@
     }
     if(focus){screen.querySelector("h1")?.focus({preventScroll:true});if(window.matchMedia("(max-width:850px)").matches) $(".question-shell").scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});}
   }
-  if(new URLSearchParams(location.search).get("rapido")==="1"){
+  if(params.get("rapido")==="1"){
     let prefill={};
     try{prefill=JSON.parse(sessionStorage.getItem("lanzate-quick-brief")||"{}")||{};sessionStorage.removeItem("lanzate-quick-brief")}catch{}
     startQuick(prefill);
