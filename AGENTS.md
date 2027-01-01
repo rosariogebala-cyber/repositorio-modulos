@@ -4,6 +4,7 @@
 - Una sola marca Lánzate, distintas soluciones. Negocios es la extensión comercial de Diseño y desarrollo web, no una marca separada. Conservar el CTA hacia /negocios/ dentro de la sección web de Studio.
 - En la web comercial, mostrar únicamente experiencias originales navegables y contrastar sus interacciones reales. No mostrar generadores de plantillas, mockups genéricos que cambian nombre/color ni presentar una demo automática como diseño a medida. Las demos definitivas se construyen a partir de cada brief.
 - Las webs para clientes son a medida: cuatro soluciones comerciales orientadas al objetivo (Presencia, Ventas, Autogestionable y Suscripción), sin paquetes rígidos ni planes automáticos de administración; header y hero originales por marca, interacción con propósito y componentes interiores reutilizables. No fijar precios no acordados; las funciones complejas se analizan y cotizan aparte.
+- Gamificación es un adicional disponible para las cuatro soluciones web, con experiencias originales, promociones, minijuegos o recomendadores. Cotizar desarrollo, activaciones y funciones avanzadas según alcance; demos públicas ficticias, sin premios reales, recolección de contactos ni cobros. Captación y campañas se acuerdan por separado.
 - No crear clientes de producción ni enviar notificaciones o presupuestos ficticios para pruebas. Usar fixtures aisladas. Los prospectos provenientes de briefs pueden presupuestarse, pero no cuentan como clientes confirmados ni generan cobros automáticamente.
 
 ## Automatización sin gasto adicional

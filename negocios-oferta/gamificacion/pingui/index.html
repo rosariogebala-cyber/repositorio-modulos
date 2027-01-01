@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pingüi Helados · Desafío de Lánzate (demo)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #f3c9d4; touch-action: none; user-select: none; }
+  body { font-family: "Trebuchet MS", "Avenir Next", system-ui, sans-serif; color: #2b1b3d; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .ui { position: absolute; inset: 0; pointer-events: none; }
+  .top { position: absolute; left: 0; right: 0; top: calc(var(--oy, 0px) + 88px * var(--sc, 1)); display: flex; flex-direction: column; align-items: center; gap: 1.6vh; text-align: center; }
+  .logo { font-weight: 800; font-size: 10.4vmin; letter-spacing: -.03em; line-height: .9; text-shadow: 0 1px 0 rgba(255,255,255,.65); text-wrap: balance; }
+  .logo span { color: #e23d78; }
+  .logo small { display: block; margin-top: .4em; font-size: .38em; letter-spacing: .22em; text-transform: uppercase; color: #2f8f78; }
+  h1 { position: absolute; left: 8vw; right: 8vw; top: calc(var(--oy, 0px) + 286px * var(--sc, 1)); margin: 0; font-size: 5.8vmin; line-height: 1.12; font-weight: 800; text-align: center; text-wrap: balance; text-shadow: 0 1px 0 rgba(255,255,255,.75); }
+  h1 em { font-style: normal; color: #e23d78; }
+  .score { padding: .7vh 3.4vw; border-radius: 99px; background: rgba(43,27,61,.88); color: #fff; font-weight: 800; font-size: 3.6vmin; }
+  .end { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2vh; padding: 8vw; text-align: center; background: radial-gradient(circle at 50% 28%, #fff 0 28%, #ffd0e0 62%, #f3b7c8 100%); opacity: 0; pointer-events: none; transition: opacity .55s cubic-bezier(.22,1,.36,1); }
+  .end.on { opacity: 1; pointer-events: auto; }
+  .end h2 { font-size: 7.6vmin; line-height: 1.02; }
+  .end h2 span { color: #e23d78; }
+  .end p { font-size: 3.8vmin; max-width: 18em; }
+  .cta { padding: 2.1vh 8vw; border: 0; border-radius: 99px; background: #2b1b3d; color: #fff; font: 800 4.6vmin/1 inherit; cursor: default; pointer-events: none; box-shadow: 0 1.2vh 0 #e23d78; }
+  .legal { position: absolute; left: 0; right: 0; bottom: 1.2vh; text-align: center; font: 2.3vmin system-ui, sans-serif; opacity: .6; }
+
+  canvas:focus-visible { outline: 3px solid #2b1b3d; outline-offset:-4px; }
+  .end[hidden] { display:none; }
+  .end .cta { pointer-events:auto;cursor:pointer;font:800 clamp(12px,3.6vmin,19px)/1.1 system-ui,sans-serif; padding:12px 22px; }
+  .end .coupon { color:#2b1b3d; border:2px dashed #e23d78; background:#fff; border-radius:9px; padding:12px 15px; font-size:clamp(13px,4.6vmin,22px); }
+  .end .coupon-note {font-size:clamp(11px,3vmin,14px)}
+  .game-controls { position:absolute; z-index:3; left:0; right:0; bottom:4.6vh;display:flex;justify-content:center;pointer-events:none; }
+  .game-controls button {pointer-events:auto;cursor:pointer;background:#2b1b3d;color:white;font:800 clamp(12px,3.5vmin,17px)/1 system-ui,sans-serif;border:0;border-radius:99px;padding:12px 23px;box-shadow:0 3px 0 #e23d78;min-height:44px}
+  .game-controls button:focus-visible,.end button:focus-visible {outline:3px solid #2f8f78;outline-offset:4px;}
+  .game-controls button[hidden]{display:none;}
+  .legal{font-size:clamp(10px,2.6vmin,14px);color:#2b1b3d;opacity:1;}
+  @media(prefers-reduced-motion:reduce){.end{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Juego de atrapar helados. Usá el puntero o las flechas izquierda y derecha."></canvas>
+<div class="ui">
+  <div class="top">
+    <div class="logo">Pingüi <span>Helados</span><small>Heladería artesanal</small></div>
+    <div class="score" id="score" role="status" aria-live="polite" aria-label="Helados atrapados">0 / 5</div>
+  </div>
+  <h1>Mové el cucurucho<br>y <em>atrapá los&nbsp;helados</em></h1>
+  <div class="end" id="end" hidden>
+    <h2>¡Desafío<br><span>completado!</span></h2>
+    <p>Desbloqueaste un cupón de ejemplo.</p>
+    <strong class="coupon">PINGÜI · 10% OFF</strong>
+    <p class="coupon-note">Cupón ficticio. No canjeable.</p>
+    <button class="cta" id="replay" type="button">JUGAR OTRA VEZ</button>
+  </div>
+  <div class="game-controls"><button id="play" type="button">EMPEZAR</button></div>
+  <p class="legal">Demo ficticia · Sin premios reales</p>
+</div>
+<script>
+(function () {
+  "use strict";
+  var cv = document.getElementById("c"), ctx = cv.getContext("2d");
+  var VW = 360, VH = 640, dpr = 1, scale = 1, ox = 0, oy = 0;
+  var flavors = ["uva", "durazno", "chocolate", "menta", "frutilla"].map(function (name) {
+    var img = new Image();
+    img.src = "/ads/demos/pingui-ruleta/images/" + name + ".png";
+    return img;
+  });
+  var coneImg = new Image();
+  coneImg.src = "/ads/demos/pingui-ruleta/images/cono.png";
+  var cone = 180, aim = 180, scoops = [], stack = [], playing = false, won = false, caught = 0, spawn = 0, hint = true, t = 0;
+  var playButton = document.getElementById("play"), end = document.getElementById("end"), replay = document.getElementById("replay"), score = document.getElementById("score");
+  var noise = document.createElement("canvas");
+  noise.width = noise.height = 96;
+  var nctx = noise.getContext("2d"), data = nctx.createImageData(96, 96);
+  for (var i = 0; i < data.data.length; i += 4) {
+    var v = 160 + Math.random() * 95;
+    data.data[i] = data.data[i + 1] = data.data[i + 2] = v;
+    data.data[i + 3] = 46;
+  }
+  nctx.putImageData(data, 0, 0);
+
+  function fit() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(innerWidth * dpr);
+    cv.height = Math.round(innerHeight * dpr);
+    scale = Math.min(innerWidth / VW, innerHeight / VH);
+    ox = (innerWidth - VW * scale) / 2;
+    oy = (innerHeight - VH * scale) / 2;
+    document.documentElement.style.setProperty("--oy", oy + "px");
+    document.documentElement.style.setProperty("--sc", String(scale));
+  }
+  function pos(e) {
+    var r = cv.getBoundingClientRect();
+    var p = e.touches ? e.touches[0] : e;
+    return (p.clientX - r.left - ox) / scale;
+  }
+  function start(x) {
+    aim = Math.max(48, Math.min(VW - 48, x));
+    if (!playing && !won) { playing = true; hint = false; playButton.textContent = "PAUSA"; }
+  }
+  function pause() {
+    if (!playing || won) return;
+    playing = false;
+    playButton.textContent = "CONTINUAR";
+  }
+  function reset() {
+    won = false; playing = false; caught = 0; spawn = 0; cone = aim = 180; scoops = []; stack = []; hint = true;
+    score.textContent = "0 / 5"; end.classList.remove("on"); end.hidden = true;
+    playButton.hidden = false; playButton.textContent = "EMPEZAR";
+  }
+  playButton.addEventListener("click", function () {
+    if (playing) { pause(); return; }
+    if (!won) { start(aim); cv.focus({preventScroll:true}); }
+  });
+  replay.addEventListener("click", function () { reset(); playButton.focus(); });
+  cv.addEventListener("pointerdown", function (e) { if (won) return; try { cv.setPointerCapture(e.pointerId); } catch (err) {} start(pos(e)); });
+  cv.addEventListener("pointermove", function (e) { if (playing && (e.buttons || e.pointerType === "touch")) start(pos(e)); });
+  cv.addEventListener("keydown", function (e) {
+    if (!["ArrowLeft","ArrowRight"," ","Escape"].includes(e.key) || won) return;
+    e.preventDefault();
+    if (e.key === "Escape") { pause(); playButton.focus(); return; }
+    if (e.key === " ") { if (playing) pause(); else start(aim); return; }
+    start(aim + (e.key === "ArrowLeft" ? -24 : 24));
+  });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) pause(); });
+  function finish() {
+    if (won) return;
+    won = true; playing = false; playButton.hidden = true;
+    end.hidden = false; end.classList.add("on"); replay.focus({preventScroll:true});
+  }
+  function ready(img) { return img && img.complete && img.naturalWidth; }
+  function scoop(x, y, w, img, seated) {
+    if (!ready(img)) return;
+    var h = w * img.naturalHeight / img.naturalWidth;
+    if (!seated) {
+      ctx.fillStyle = "rgba(60,24,36,.2)";
+      ctx.beginPath();
+      ctx.ellipse(x + 3, y + h * .22, w * .34, w * .07, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.drawImage(img, x - w / 2, y - h * .34, w, h);
+  }
+  function drawCone(x, y) {
+    if (!ready(coneImg)) return;
+    var w = 86;
+    var h = w * coneImg.naturalHeight / coneImg.naturalWidth;
+    ctx.fillStyle = "rgba(60,24,36,.18)";
+    ctx.beginPath();
+    ctx.ellipse(x + 4, y + h * .96, 22, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.drawImage(coneImg, x - w / 2, y, w, h);
+  }
+  function drawStack(x) {
+    var w = 92;
+    var seat = 462;
+    for (var i = 0; i < stack.length; i++) {
+      var img = stack[i];
+      if (!ready(img)) continue;
+      var h = w * img.naturalHeight / img.naturalWidth;
+      var lean = i === 0 ? 0 : (i % 2 ? 7 : -6);
+      var bottom = seat - i * h * .46;
+      scoop(x + lean, bottom - h * .66, w, img, true);
+    }
+  }
+  function shop() {
+    var sky = ctx.createLinearGradient(0, 0, 0, VH);
+    sky.addColorStop(0, "#c9f3ea"); sky.addColorStop(.45, "#fff1e4"); sky.addColorStop(1, "#f7c2d4");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, VW, VH);
+    ctx.fillStyle = "rgba(255,255,255,.45)";
+    [[40, 70, 50], [250, 40, 70], [300, 180, 36], [30, 220, 28]].forEach(function (b) {
+      ctx.beginPath(); ctx.arc(b[0], b[1], b[2], 0, Math.PI * 2); ctx.fill();
+    });
+    var wood = ctx.createLinearGradient(0, 500, 0, VH);
+    wood.addColorStop(0, "#f4d7b0"); wood.addColorStop(1, "#e7b98a");
+    ctx.fillStyle = wood; ctx.fillRect(0, 545, VW, 95);
+    ctx.fillStyle = "rgba(255,255,255,.35)";
+    ctx.fillRect(0, 545, VW, 8);
+    var aw = ctx.createLinearGradient(0, 0, 0, 54);
+    aw.addColorStop(0, "#ff6f9e"); aw.addColorStop(1, "#e23d78");
+    for (var s = 0; s < 8; s++) {
+      ctx.fillStyle = s % 2 ? aw : "#fff7f2";
+      ctx.beginPath();
+      ctx.moveTo(s * 48, 0); ctx.lineTo((s + 1) * 48, 0);
+      ctx.quadraticCurveTo(s * 48 + 24, 62, s * 48, 36);
+      ctx.quadraticCurveTo(s * 48 - 8, 18, s * 48, 0);
+      ctx.fill();
+    }
+  }
+  function draw() {
+    shop();
+    scoops.forEach(function (s) { scoop(s.x, s.y, s.w, s.f); });
+    drawCone(cone, 426);
+    drawStack(cone);
+    if (hint) {
+      ctx.font = "34px serif";
+      ctx.fillText("👆", cone - 8, 470);
+    }
+    ctx.save();
+    ctx.globalAlpha = .16;
+    ctx.drawImage(noise, 0, 0, VW, VH);
+    ctx.restore();
+    var vg = ctx.createRadialGradient(180, 280, 80, 180, 340, 420);
+    vg.addColorStop(0, "rgba(255,255,255,0)");
+    vg.addColorStop(1, "rgba(90,30,50,.18)");
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
+  }
+  var last = 0;
+  function frame(now) {
+    var dt = Math.min(.033, (now - (last || now)) / 1000); last = now; t += dt;
+    cone += (aim - cone) * Math.min(1, dt * 10);
+    if (playing && !won) {
+      spawn -= dt;
+      if (spawn <= 0) {
+        spawn = .72;
+        scoops.push({ x: 54 + Math.random() * 252, y: -80, w: 80 + Math.random() * 8, vy: 250 + Math.random() * 30, f: flavors[Math.floor(Math.random() * flavors.length)] });
+      }
+      scoops.forEach(function (s) {
+        s.vy += 160 * dt;
+        s.y += s.vy * dt;
+        if (!won && !s.got && s.y > 430 && s.y < 530 && Math.abs(s.x - cone) < 58) {
+          s.got = true; stack.push(s.f); caught++;
+          score.textContent = caught + " / 5";
+          if (caught >= 5) finish();
+        }
+      });
+      scoops = scoops.filter(function (s) { return !s.got && s.y < VH + 40; });
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  addEventListener("resize", fit);
+  fit();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
