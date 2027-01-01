@@ -114,3 +114,8 @@
 .lz-promo-instruction{font-size:.87rem;color:#fff;line-height:1.35;margin:0 auto 12px;max-width:380px;min-height:2.7em}
 .lz-promo-choice:focus-visible{outline:3px solid #fff;outline-offset:4px}
 @media(prefers-reduced-motion:reduce){.lz-promo-choice{transition:none}.lz-promo-choice:hover{transform:none}}
+
+/* La experiencia llega antes que el detalle comercial en mobile. */
+.lz-game-layout{grid-template-areas:"intro demo" "details demo";align-items:start;column-gap:clamp(28px,6vw,80px);row-gap:20px}
+.lz-game-intro{grid-area:intro;align-self:end}.lz-game-details{grid-area:details;align-self:start}.lz-game-demo{grid-area:demo;align-self:center}.lz-game-copy .kicker{background:#352372;color:#d5f660;border:1px solid #a18aeb}
+@media(max-width:760px){.lz-game-layout{grid-template-areas:"intro" "demo" "details";gap:24px}}

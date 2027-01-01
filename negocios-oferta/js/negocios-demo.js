@@ -10,10 +10,10 @@
       url: '/negocios/proyectos/barberia-la-esquilada/',
       instruction: 'Arrastrá la máquina sobre las letras para cortarles el pelo y probá elegir tu turno.'
     },
-    bulon: {
-      name: 'Ferretería Bulón',
-      url: '/negocios/proyectos/ferreteria-bulon/',
-      instruction: 'Tocá las herramientas para armar tu propia lista de pedido. Probá el buscador y la selección de productos.'
+    piano: {
+      name: 'Compás',
+      url: '/negocios/proyectos/barberia-compas/',
+      instruction: 'Tocá las teclas del piano y escuchá las notas. Explorá los servicios y probá reservar un turno.'
     },
     marea: {
       name: 'Marea Yoga',

@@ -36,16 +36,30 @@
   .game-controls button[hidden]{display:none;}
   .legal{font-size:clamp(10px,2.6vmin,14px);color:#2b1b3d;opacity:1;}
   @media(prefers-reduced-motion:reduce){.end{transition:none}}
+
+.ui{inset:auto;left:var(--ox,0px);top:var(--oy,0px);width:calc(360px * var(--sc,1));height:calc(640px * var(--sc,1))}
+.top{top:calc(67px * var(--sc,1));gap:calc(9px * var(--sc,1))}
+.logo{font-size:calc(31px * var(--sc,1))}.score{font-size:calc(16px * var(--sc,1));padding:calc(6px * var(--sc,1)) calc(16px * var(--sc,1))}
+h1{left:8%;right:8%;top:calc(230px * var(--sc,1));font-size:calc(27px * var(--sc,1))}
+.how{position:absolute;top:calc(310px * var(--sc,1));left:9%;right:9%;font-size:calc(15px * var(--sc,1));text-align:center;font-weight:600}
+.game-controls{top:calc(365px * var(--sc,1));bottom:auto}
+.game-controls button{font-size:clamp(11px,calc(14px * var(--sc,1)),17px);padding:10px 18px}
+.ui:not([data-state="ready"]) h1,.ui:not([data-state="ready"]) .how{display:none}
+.ui[data-state="playing"] .game-controls,.ui[data-state="paused"] .game-controls{top:calc(149px * var(--sc,1));right:calc(8px * var(--sc,1));left:auto}
+.pause-note{display:none;position:absolute;top:42%;left:10%;right:10%;text-align:center;font-size:calc(24px * var(--sc,1));font-weight:800;background:#fff4ef;padding:12px;border-radius:12px}
+.ui[data-state="paused"] .pause-note{display:block}
+.legal{bottom:calc(6px * var(--sc,1));font-size:clamp(9px,calc(11px * var(--sc,1)),14px)}
+.end{padding:6%;gap:calc(14px * var(--sc,1))}.end h2{font-size:calc(38px * var(--sc,1))}.end p{font-size:calc(17px * var(--sc,1))}
 </style>
 </head>
 <body>
 <canvas id="c" tabindex="0" aria-label="Juego de atrapar helados. Usá el puntero o las flechas izquierda y derecha."></canvas>
-<div class="ui">
+<div class="ui" data-state="ready">
   <div class="top">
     <div class="logo">Pingüi <span>Helados</span><small>Heladería artesanal</small></div>
     <div class="score" id="score" role="status" aria-live="polite" aria-label="Helados atrapados">0 / 5</div>
   </div>
-  <h1>Mové el cucurucho<br>y <em>atrapá los&nbsp;helados</em></h1>
+  <h1>Atrapá 5 helados<br>y <em>ganá 10% OFF</em></h1><p class="how">Deslizá el cucurucho o usá las flechas para atrapar las bochas.</p><p class="pause-note">Juego en pausa</p>
   <div class="end" id="end" hidden>
     <h2>¡Desafío<br><span>completado!</span></h2>
     <p>Desbloqueaste un cupón de ejemplo.</p>
@@ -70,6 +84,7 @@
   var coneImg = new Image();
   coneImg.src = "/ads/demos/pingui-ruleta/images/cono.png";
   var cone = 180, aim = 180, scoops = [], stack = [], playing = false, won = false, caught = 0, spawn = 0, hint = true, t = 0;
+  var ui = document.querySelector(".ui");
   var playButton = document.getElementById("play"), end = document.getElementById("end"), replay = document.getElementById("replay"), score = document.getElementById("score");
   var noise = document.createElement("canvas");
   noise.width = noise.height = 96;
@@ -88,6 +103,7 @@
     scale = Math.min(innerWidth / VW, innerHeight / VH);
     ox = (innerWidth - VW * scale) / 2;
     oy = (innerHeight - VH * scale) / 2;
+    document.documentElement.style.setProperty("--ox", ox + "px");
     document.documentElement.style.setProperty("--oy", oy + "px");
     document.documentElement.style.setProperty("--sc", String(scale));
   }
@@ -98,15 +114,15 @@
   }
   function start(x) {
     aim = Math.max(48, Math.min(VW - 48, x));
-    if (!playing && !won) { playing = true; hint = false; playButton.textContent = "PAUSA"; }
+    if (!playing && !won) { playing = true; ui.dataset.state = "playing"; hint = false; playButton.textContent = "PAUSA"; }
   }
   function pause() {
     if (!playing || won) return;
-    playing = false;
+    playing = false; ui.dataset.state = "paused";
     playButton.textContent = "CONTINUAR";
   }
   function reset() {
-    won = false; playing = false; caught = 0; spawn = 0; cone = aim = 180; scoops = []; stack = []; hint = true;
+    won = false; playing = false; ui.dataset.state = "ready"; caught = 0; spawn = 0; cone = aim = 180; scoops = []; stack = []; hint = true;
     score.textContent = "0 / 5"; end.classList.remove("on"); end.hidden = true;
     playButton.hidden = false; playButton.textContent = "EMPEZAR";
   }
@@ -116,7 +132,7 @@
   });
   replay.addEventListener("click", function () { reset(); playButton.focus(); });
   cv.addEventListener("pointerdown", function (e) { if (won) return; try { cv.setPointerCapture(e.pointerId); } catch (err) {} start(pos(e)); });
-  cv.addEventListener("pointermove", function (e) { if (playing && (e.buttons || e.pointerType === "touch")) start(pos(e)); });
+  cv.addEventListener("pointermove", function (e) { if (playing && (e.buttons || e.pointerType === "touch" || e.pointerType === "mouse")) start(pos(e)); });
   cv.addEventListener("keydown", function (e) {
     if (!["ArrowLeft","ArrowRight"," ","Escape"].includes(e.key) || won) return;
     e.preventDefault();
@@ -127,7 +143,7 @@
   document.addEventListener("visibilitychange", function () { if (document.hidden) pause(); });
   function finish() {
     if (won) return;
-    won = true; playing = false; playButton.hidden = true;
+    won = true; playing = false; ui.dataset.state = "finished"; playButton.hidden = true;
     // Let the fifth scoop settle before covering the stack with the coupon.
     setTimeout(function () { if (won) { end.hidden = false; end.classList.add("on"); replay.focus({preventScroll:true}); } }, 550);
   }
@@ -211,7 +227,8 @@
   }
   function draw() {
     shop();
-    scoops.forEach(function (s) { scoop(s.x, s.y, s.w, s.f); });
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 185, VW, VH - 185); ctx.clip();
+    scoops.forEach(function (s) { scoop(s.x, s.y, s.w, s.f); }); ctx.restore();
     drawCone(cone, CONE_Y);
     drawStack(cone);
     if (hint) {
@@ -234,7 +251,7 @@
     if (playing && !won) {
       spawn -= dt;
       if (spawn <= 0) {
-        spawn = .72;
+        spawn = .9;
         scoops.push({ x: 54 + Math.random() * 252, y: -80, w: 80 + Math.random() * 8, vy: 250 + Math.random() * 30, f: flavors[Math.floor(Math.random() * flavors.length)] });
       }
       scoops.forEach(function (s) {
