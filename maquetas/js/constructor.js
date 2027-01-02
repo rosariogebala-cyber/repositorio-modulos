@@ -4568,7 +4568,8 @@
   var planSectionNote = document.createElement("p");
   planSectionNote.setAttribute("role", "status");
   planSectionNote.style.cssText = "font-size:13px;line-height:1.5;margin:8px 0;color:#4a4762;";
-  statusEl.insertAdjacentElement("afterend", planSectionNote);
+  /* El cupo del plan va junto al selector de plan, no en la botonera. */
+  (landingPlanSelect.nextElementSibling || landingPlanSelect).insertAdjacentElement("afterend", planSectionNote);
 
   function missing() {
     var out = [];
@@ -4617,13 +4618,15 @@
       var pending = editing && stage !== "sin_borrador";
       var demo = client && client.tipo_cliente === "demo";
       workflowEl.hidden = clientMode() || REBUILD || (!pending && !state.publicada);
-      draftPreviewBtn.hidden = qaReviewBtn.hidden = discardBtn.hidden = publishOneBtn.hidden = !pending;
+      workflowState.hidden = workflowEl.hidden;
+      draftPreviewBtn.hidden = qaReviewBtn.hidden = discardBtn.hidden = !pending;
+      publishOneBtn.hidden = !pending || workflowEl.hidden;
       publishedPreviewBtn.hidden = !pending || !state.publicada;
       reviewBtn.hidden = approveBtn.hidden = true;
       draftPreviewBtn.disabled = qaReviewBtn.disabled = discardBtn.disabled = publishedPreviewBtn.disabled = busy;
       publishOneBtn.disabled = busy || dirty;
       publishOneBtn.textContent = demo ? (state.publicada ? "Actualizar link de la demo" : "Publicar link de la demo") : (state.publicada ? "Publicar cambios" : "Publicar");
-      publishOneBtn.className = demo ? "btn-nx-outline btn-sm" : "btn-nx btn-sm";
+      publishOneBtn.className = "btn-nx btn-sm";
       publishOneBtn.title = dirty ? "Guardá el borrador para publicar" : "";
     }
     clientReview.hidden = !clientMode() || !editing || !portalRevision;
@@ -4639,6 +4642,10 @@
     createBtn.disabled = busy || (clientMode() && editing && !dirty) ||
       (!clientMode() && editing && !dirty && state.borradorEstado !== "sin_borrador");
     createBtn.classList.toggle("is-pending", todo.length > 0);
+    /* Guardado y sin cambios: «Guardar» pasa a segundo plano y el botón principal es «Publicar». */
+    var savedClean = editing && !dirty && !clientMode();
+    createBtn.classList.toggle("btn-nx", !savedClean);
+    createBtn.classList.toggle("btn-nx-outline", savedClean);
     createBtn.title = todo.length ? "Falta: " + todo.map(function (t) { return t.text.toLowerCase(); }).join(", ") : "";
     newBtn.hidden = !editing;
     editHint.hidden = !state.items.length;
